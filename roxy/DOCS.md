@@ -7,7 +7,7 @@
 2. Schalte die Maschine ein und öffne „Roxy“ in der Seitenleiste. Oben rechts steht „Verbunden“.
 3. Starte einen Bezug wie gewohnt an der Maschine. Kurve und Aufzeichnung beginnen von selbst.
 
-Brauchst du die Roxy-App, tippe auf „Für die Roxy-App freigeben“. Bis du wieder verbindest, zeichnet
+Brauchst du die Roxy-App, tippe auf „Verbindung freigeben“. Bis du wieder verbindest, zeichnet
 diese App nichts auf.
 
 ## Was die Werte bedeuten
@@ -30,6 +30,8 @@ das Rezept, bleiben alte Bezüge, wie sie waren.
   gibt es keine Anmeldung, jedes Gerät im Heimnetz kann Bezüge und Rezepte ändern und löschen.
 - **Demo:** spielt einen aufgezeichneten Bezug ab. Demo-Daten liegen getrennt von deinen.
 - **Bluetooth-Adresse:** nur bei mehreren Roxys in Reichweite nötig.
+
+Für ein eigenes Symbol öffne diese Adresse in Safari und wähle Teilen → „Zum Home-Bildschirm“.
 
 Alle Daten bleiben auf dem Raspberry Pi und sind in den Backups von Home Assistant enthalten.
 

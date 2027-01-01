@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.1.3
+
+- Live-Ansicht passt ohne Scrollen auf den Bildschirm, Buttons nebeneinander
+- Kein Weichzeichner mehr über der Kopfzeile, wenn die App vom Home-Bildschirm startet
+- In Ruhe zeigen die Kacheln Gewicht und Zeit des letzten Bezugs
+
 ## 0.1.2
 
 - Bezüge ohne Kaffee (Spülen, Heißwasser) stehen jetzt in der Liste und lassen sich ausblenden
