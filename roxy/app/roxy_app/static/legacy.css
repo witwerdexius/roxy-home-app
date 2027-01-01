@@ -3,7 +3,7 @@
 body { display: block; }
 header { top: 0; left: 0; right: 0; height: 46px; padding: 0 16px; }
 #temp { margin-right: 14px; }
-#status::before { margin-right: 8px; }
+#status i { margin-right: 8px; }
 /* Feste Kanten statt Grid: So kennt Safari 9 die Höhe, aus der sich die Kurve ergibt. */
 main { position: absolute; top: 46px; right: 0; bottom: 50px; left: 0; padding: 12px 12px 24px; }
 main.fit { display: block; padding-bottom: 12px; }

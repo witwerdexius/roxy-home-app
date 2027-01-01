@@ -170,13 +170,17 @@ const STATUS = {
   error: ["Fehler", "#ff6b5e"],
 };
 
+// Der Punkt ist ein eigenes Element: Altes Safari färbt ihn über eine CSS-Variable nicht um.
+const statusDot = h("i"), statusText = h("span");
+document.getElementById("status").append(statusDot, statusText);
+
 function changed() {
   const [text, color] = STATUS[state.status] ?? [state.status, "#888"];
   const el = document.getElementById("status");
   const running = state.shot?.running && location.hash !== RUNNING;
   const label = running ? "Bezug läuft ›" : state.demo ? `Demo: ${text}` : text;
-  if (el.textContent !== label) el.textContent = label;
-  el.style.setProperty("--dot", color);
+  if (statusText.textContent !== label) statusText.textContent = label;
+  statusDot.style.backgroundColor = color;
   el.href = running ? RUNNING : "#einstellungen";
   const { temp, temp_target: target } = state.live;
   document.getElementById("temp").textContent = temp === undefined ? "" : `${num(temp)} / ${num(target, 0)} °C`;
