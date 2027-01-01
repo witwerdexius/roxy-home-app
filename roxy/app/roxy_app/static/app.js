@@ -25,10 +25,15 @@ function h(tag, props = {}, ...children) {
 }
 
 const num = (value, digits = 1) => value === null || value === undefined ? "–"
-  : value.toLocaleString("de-DE", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  : value.toFixed(digits).replace(".", ",");
 const plain = (value) => value === null || value === undefined ? "" : String(value).replace(".", ",");
-const when = (seconds) => new Date(seconds * 1000).toLocaleString("de-DE",
-  { weekday: "short", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
+// Selbst formatiert: Altes Safari kennt die Optionen von toLocaleString nicht.
+function when(seconds) {
+  const d = new Date(seconds * 1000);
+  const two = (n) => String(n % 100).padStart(2, "0");
+  const day = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][d.getDay()];
+  return `${day}., ${two(d.getDate())}.${two(d.getMonth() + 1)}.${two(d.getFullYear())}, ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
 const stars = (rating) => rating ? "★".repeat(rating) : "";
 
 /** Kleine Vorlieben dieses Geräts. Ohne Speicher (privater Modus) gelten die Vorgaben. */
@@ -411,9 +416,9 @@ async function shotView(current, id) {
 function table(samples) {
   const rows = h("tbody");
   const columns = [["Zeit", F.t], ["Druck", F.p], ["Soll", F.pt], ["Flow", F.f], ["Soll", F.ft], ["Temp", F.temp], ["Soll", F.tt], ["Gewicht", F.w]];
-  return h("details", {
-    ontoggle: () => rows.replaceChildren(...samples().map((s) => h("tr", {}, columns.map(([, key]) => h("td", {}, num(s[key])))))),
-  }, h("summary", {}, "Messwerte als Tabelle"), h("div", { className: "scroll" }, h("table", {},
+  return h("details", {}, h("summary", {
+    onclick: () => rows.replaceChildren(...samples().map((s) => h("tr", {}, columns.map(([, key]) => h("td", {}, num(s[key])))))),
+  }, "Messwerte als Tabelle"), h("div", { className: "scroll" }, h("table", {},
     h("thead", {}, h("tr", {}, columns.map(([name]) => h("th", {}, name)))), rows)));
 }
 

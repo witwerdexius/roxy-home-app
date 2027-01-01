@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.3.0
+
+- Läuft auch auf alten Geräten ab iOS 9, zum Beispiel dem iPad mini 1. Sie bekommen von selbst eine
+  passende Fassung mit denselben Funktionen, nur über den direkten Zugriff im Heimnetz
+
 ## 0.2.0
 
 - Kein Live-Reiter mehr: Ein laufender Bezug öffnet sich von selbst und lässt sich nach dem Ende

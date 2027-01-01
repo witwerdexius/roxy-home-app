@@ -35,6 +35,9 @@ das Rezept, bleiben alte Bezüge, wie sie waren.
 
 Für ein eigenes Symbol öffne diese Adresse in Safari und wähle Teilen → „Zum Home-Bildschirm“.
 
+Alte Geräte ab iOS 9 bekommen dort von selbst eine passende Fassung. Falls die Adresse mit
+`homeassistant.local` nicht lädt, nimm die IP-Adresse des Pi.
+
 Alle Daten bleiben auf dem Raspberry Pi und sind in den Backups von Home Assistant enthalten.
 
 ## Wenn etwas nicht klappt
