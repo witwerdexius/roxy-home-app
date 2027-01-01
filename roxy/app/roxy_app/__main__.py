@@ -49,6 +49,7 @@ async def main() -> None:
     # Demo-Bezüge bleiben getrennt von den echten.
     store = Store(conf["data"] / ("demo.db" if demo else "roxy.db"))
     hub = Hub(store, demo=demo)
+    logging.getLogger().addHandler(hub.log)
     released = store.get("released", False)
     if demo:
         from .demo import DemoLink

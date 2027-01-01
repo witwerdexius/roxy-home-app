@@ -27,6 +27,9 @@ _LOG = logging.getLogger(__name__)
 SCAN_S = 15.0
 RETRY_S = 5.0
 SILENCE_S = 20.0  # die Maschine sendet sonst alle 1 bis 2 s
+RENEW_S = 300.0  # nach so langer Stille neu verbinden
+SUBSCRIBE_S = 15.0
+POLL_S = 1.0
 DISCONNECT_S = 10.0
 
 # EOFError: D-Bus-Verbindung abgebrochen
@@ -137,7 +140,6 @@ class BluetoothLink:
             raise NoBluetooth(err or type(err).__name__) from err
 
     async def _read(self, device) -> None:
-        loop = asyncio.get_running_loop()
         gone = asyncio.Event()
 
         def on_data(_characteristic, data: bytearray) -> None:
@@ -151,29 +153,37 @@ class BluetoothLink:
                 BleakClient,
                 device,
                 DEVICE_NAME,
-                disconnected_callback=lambda _client: loop.call_soon_threadsafe(gone.set),
+                disconnected_callback=lambda _client: gone.set(),
                 max_attempts=3,
             )
-            await client.start_notify(SHOT_UUID, on_data)
-            await client.start_notify(TEMP_UUID, on_data)
-            _LOG.info("Verbunden mit %s", device.address)
-            self._last_message = time.monotonic()
+            # Gescheiterte Versuche in establish_connection haben ihr Ende schon gemeldet.
+            gone.clear()
+            opened = self._last_message = time.monotonic()
+            _LOG.info("Verbunden, melde mich für die Messwerte an")
+            async with asyncio.timeout(SUBSCRIBE_S):
+                await client.start_notify(SHOT_UUID, on_data)
+                await client.start_notify(TEMP_UUID, on_data)
             self._error = None
-            self._on_status("connected", None)
-            while not gone.is_set():
-                try:
-                    await asyncio.wait_for(gone.wait(), 1)
-                except TimeoutError:
-                    if time.monotonic() - self._last_message > SILENCE_S:
-                        _LOG.warning("Verbunden, aber es kommen keine Daten")
-                        self._on_status("silent", None)
-                        await asyncio.sleep(RETRY_S)
-                        return
-            _LOG.info("Verbindung beendet")
+            _LOG.info("Messwerte aktiv")
+            await self._wait_for_end(client, gone)
+            _LOG.info("Verbindung nach %.0f s beendet", time.monotonic() - opened)
         finally:
             # Ohne sauberes Trennen bliebe die Maschine für die Roxy-App belegt.
             if await self._disconnect(client, device.address):
                 self._on_open(None)
+
+    async def _wait_for_end(self, client, gone: asyncio.Event) -> None:
+        """Stille allein beendet die Verbindung nicht, die Maschine kann im Standby sein."""
+        while client.is_connected and not gone.is_set():
+            silence = time.monotonic() - self._last_message
+            if silence > RENEW_S:
+                _LOG.warning("Seit %.0f s keine Daten, verbinde neu", silence)
+                return
+            self._on_status("silent" if silence > SILENCE_S else "connected", None)
+            try:
+                await asyncio.wait_for(gone.wait(), POLL_S)
+            except TimeoutError:
+                pass
 
     async def _disconnect(self, client, address: str) -> bool:
         if client is not None:

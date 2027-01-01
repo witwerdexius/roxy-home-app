@@ -1,5 +1,8 @@
 import { Chart, F, SERIES } from "./chart.js";
 
+// In Home Assistant hält der Rahmen schon Abstand zu Uhr und Home-Balken.
+if (window.self !== window.top) document.documentElement.classList.add("embedded");
+
 const main = document.getElementById("main");
 const LIVE_SPAN = 30; // s, so breit ist die Zeitachse beim laufenden Bezug mindestens
 
@@ -473,6 +476,11 @@ function settingsView() {
     catch (err) { error.textContent = err.message; release.checked = state.released; }
   } });
   const output = h("pre", { hidden: true });
+  const show = async (path, empty) => {
+    output.textContent = await api(path) || empty;
+    output.hidden = false;
+    output.scrollTop = output.scrollHeight; // das Neueste steht unten
+  };
   const onState = () => { release.checked = Boolean(state.released); };
   onState();
   main.replaceChildren(
@@ -481,11 +489,10 @@ function settingsView() {
     h("p", { className: "muted" }, "Die Maschine lässt nur eine Verbindung zu. Solange sie freigegeben ist, zeichnet diese App keine Bezüge auf."),
     error,
     h("h2", {}, "Diagnose"),
-    h("p", { className: "muted" }, "Die letzten Nachrichten der Maschine im Original. Hilfreich, falls Werte nicht stimmen."),
-    h("div", { className: "row" }, action("Rohdaten zeigen", async () => {
-      output.textContent = await api("raw") || "Noch keine Nachrichten.";
-      output.hidden = false;
-    })),
+    h("p", { className: "muted" }, "Das Protokoll zeigt Verbindungen und Fehler, die Rohdaten sind die letzten Nachrichten der Maschine im Original."),
+    h("div", { className: "row" },
+      action("Protokoll zeigen", () => show("log", "Noch keine Einträge.")),
+      action("Rohdaten zeigen", () => show("raw", "Noch keine Nachrichten."))),
     output);
   return { onState };
 }
