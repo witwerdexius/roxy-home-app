@@ -13,8 +13,9 @@ import time
 from collections.abc import Callable
 
 from bleak import BleakClient, BleakScanner
-from bleak.exc import BleakError
+from bleak.exc import BleakCharacteristicNotFoundError, BleakError
 from bleak_retry_connector import (
+    clear_cache,
     close_stale_connections_by_address,
     establish_connection,
     get_device,
@@ -38,6 +39,18 @@ ERRORS = (BleakError, OSError, TimeoutError, EOFError)
 
 class NoBluetooth(Exception):
     """Der Bluetooth-Dienst des Geräts ist nicht erreichbar."""
+
+
+class NoChannel(Exception):
+    """Verbunden, aber die Maschine bietet die Messwerte nicht an."""
+
+
+def describe_services(client) -> str:
+    """Was die Maschine laut Bluetooth-Dienst anbietet, fürs Protokoll."""
+    return "; ".join(
+        f"{service.uuid}: {', '.join(c.uuid for c in service.characteristics) or 'leer'}"
+        for service in client.services or ()
+    )
 
 
 class BluetoothLink:
@@ -108,6 +121,9 @@ class BluetoothLink:
             _LOG.warning("Bluetooth nicht erreichbar: %s", err)
             self._fail(f"Bluetooth ist nicht erreichbar: {err}")
             await asyncio.sleep(RETRY_S)
+        except NoChannel:
+            self._fail("Die Roxy meldet keine Messwerte. Die App liest ihre Geräteliste neu ein.")
+            await asyncio.sleep(RETRY_S)
         except ERRORS as err:
             _LOG.warning("Verbindung fehlgeschlagen: %r", err)
             self._fail(f"Verbindung fehlgeschlagen: {err or type(err).__name__}")
@@ -148,6 +164,7 @@ class BluetoothLink:
 
         self._on_open(device.address)
         client = None
+        outdated = False
         try:
             client = await establish_connection(
                 BleakClient,
@@ -160,9 +177,14 @@ class BluetoothLink:
             gone.clear()
             opened = self._last_message = time.monotonic()
             _LOG.info("Verbunden, melde mich für die Messwerte an")
-            async with asyncio.timeout(SUBSCRIBE_S):
-                await client.start_notify(SHOT_UUID, on_data)
-                await client.start_notify(TEMP_UUID, on_data)
+            try:
+                async with asyncio.timeout(SUBSCRIBE_S):
+                    await client.start_notify(SHOT_UUID, on_data)
+                    await client.start_notify(TEMP_UUID, on_data)
+            except BleakCharacteristicNotFoundError as err:
+                outdated = True
+                _LOG.warning("%s Gemeldet: %s", err, describe_services(client) or "nichts")
+                raise NoChannel from err
             self._error = None
             _LOG.info("Messwerte aktiv")
             await self._wait_for_end(client, gone)
@@ -171,6 +193,20 @@ class BluetoothLink:
             # Ohne sauberes Trennen bliebe die Maschine für die Roxy-App belegt.
             if await self._disconnect(client, device.address):
                 self._on_open(None)
+            if outdated:
+                await self._forget(device.address)
+
+    async def _forget(self, address: str) -> None:
+        """Gemerkte Geräteliste verwerfen. Sonst käme sie bei jedem Verbinden unverändert wieder.
+
+        Erst nach dem Trennen: Der Bluetooth-Dienst vergisst dabei das ganze Gerät.
+        """
+        try:
+            async with asyncio.timeout(DISCONNECT_S):
+                cleared = await clear_cache(address)
+            _LOG.info("Geräteliste verworfen" if cleared else "Keine Geräteliste zum Verwerfen")
+        except ERRORS as err:
+            _LOG.warning("Geräteliste nicht verworfen: %r", err)
 
     async def _wait_for_end(self, client, gone: asyncio.Event) -> None:
         """Stille allein beendet die Verbindung nicht, die Maschine kann im Standby sein."""

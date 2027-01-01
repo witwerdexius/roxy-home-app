@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.5.1
+
+- Findet die App nach dem Verbinden keine Messwerte („Characteristic … was not found“), verwirft sie
+  die gemerkte Geräteliste und liest sie neu ein. Das Protokoll zeigt, was die Roxy gemeldet hat
+
 ## 0.5.0
 
 - Profil-Stufen beim Rezept eintragen, aufgebaut wie in der Roxy-App
