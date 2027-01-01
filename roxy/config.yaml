@@ -1,5 +1,5 @@
 name: Roxy Home App
-version: "0.5.1"
+version: "0.5.2"
 slug: roxy
 description: Kurven live beim Bezug, Aufzeichnung, Rezepte und KI-Tipps für die Espressomaschine Roxy (nur lesend)
 url: https://github.com/witwerdexius/roxy-home-app
