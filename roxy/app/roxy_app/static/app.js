@@ -359,6 +359,17 @@ async function shotView(current, id) {
   }
   showStars();
 
+  const taste = h("div", { className: "row choice", role: "group", "aria-label": "Geschmack" });
+  const showTaste = () => [...taste.children].forEach((b) => b.setAttribute("aria-pressed", b.value === shot.taste));
+  for (const [value, name] of [["sauer", "Sauer"], ["ausgewogen", "Ausgewogen"], ["bitter", "Bitter"]]) {
+    taste.append(h("button", { type: "button", value, onclick: () => attempt(async () => {
+      await save({ taste: shot.taste === value ? null : value });
+      showTaste();
+    }) }, name));
+  }
+  showTaste();
+  const tip = tipBox(() => shot, async () => { shot = { ...shot, ...await api(`shots/${id}/tip`, "POST", {}) }; });
+
   const own = form([
     { key: "dose", label: "Dosis (g)", number: true },
     { key: "grind", label: "Mahlgrad" },
@@ -370,10 +381,16 @@ async function shotView(current, id) {
   }) }, h("option", { value: "" }, "Ohne Rezept"), recipes.map((r) => h("option", { value: r.id }, r.name)));
   recipe.value = shot.recipe_id ?? "";
   const kind = h("input", { type: "checkbox", checked: shot.kind === "spuelen",
-    onchange: () => attempt(() => save({ kind: kind.checked ? "spuelen" : "espresso" })) });
+    onchange: () => attempt(async () => {
+      await save({ kind: kind.checked ? "spuelen" : "espresso" });
+      tip.show();
+    }) });
 
   // Erster Bildschirm: Kurve und Sterne. Der Rest klappt auf.
   const more = h("div", { hidden: true },
+    h("h2", {}, "Wie hat er geschmeckt?"), taste,
+    h("h2", {}, "KI-Tipp"), tip.el,
+    h("h2", {}, "Details"),
     h("p", {}, when(shot.started_at), shot.recipe && !shot.recipe_id ? ` · Rezept „${shot.recipe.name}“ (gelöscht)` : ""),
     shot.complete ? "" : h("div", { className: "note warn" }, "Die Aufzeichnung ist unvollständig, weil die Verbindung zeitweise fehlte."),
     facts,
@@ -397,11 +414,12 @@ async function shotView(current, id) {
     more.hidden = !more.hidden;
     details.setAttribute("aria-expanded", !more.hidden);
     main.scrollTo({ top: more.hidden ? 0 : more.offsetTop - main.offsetTop, behavior: "smooth" });
-  } }, "Details");
+  } }, "Tipp & Details");
   main.classList.add("fit");
   main.replaceChildren(
     h("div", { className: "first" }, p.parts, h("div", { className: "foot" }, rating, details), problem), more);
   return {
+    onState: tip.onState,
     // Direkt nach dem Bezug kommen noch Nachlauf und Endgewicht.
     onShot: () => {
       if (state.shot?.id !== shot.id) return;
@@ -411,6 +429,40 @@ async function shotView(current, id) {
     },
     destroy: () => p.chart.destroy(),
   };
+}
+
+/** Gespeicherter Tipp und der Knopf für einen neuen. Gefragt wird die KI nur auf Knopfdruck. */
+function tipBox(current, fetchTip) {
+  const box = h("div");
+  let ready;
+  const show = () => {
+    ready = state.ai;
+    const { tip, kind } = current();
+    const content = [];
+    if (tip) {
+      content.push(h("div", { className: "note" }, h("p", {}, h("b", {}, tip.text)),
+        tip.why && h("p", {}, tip.why), h("p", { className: "muted" }, `${tip.model}, ${when(tip.at)}`)));
+    }
+    if (state.ai === undefined) {
+      // noch keine Verbindung zum Pi
+    } else if (!state.ai) {
+      content.push(h("p", { className: "muted" }, "Dafür fehlt noch der API-Schlüssel von OpenRouter. ",
+        h("a", { href: "#einstellungen" }, "So richtest du ihn ein")));
+    } else if (kind === "spuelen") {
+      content.push(h("p", { className: "muted" }, "Für Spülen und Heißwasser gibt es keinen Tipp."));
+    } else {
+      const label = tip ? "Neuen Tipp holen" : "Tipp holen";
+      content.push(h("div", { className: "row" }, action(label, async (button) => {
+        button.textContent = "Denkt nach …";
+        try { await fetchTip(); show(); } finally { button.textContent = label; }
+      }, { className: "main" })));
+      if (!tip) content.push(h("p", { className: "muted" }, "Gib vorher Geschmack und Sterne an, dann wird der Tipp genauer."));
+    }
+    box.replaceChildren(...content);
+  };
+  show();
+  // Ob ein Schlüssel da ist, weiß die Seite erst nach der ersten Nachricht vom Pi.
+  return { el: box, show, onState: () => { if (state.ai !== ready) show(); } };
 }
 
 function table(samples) {
@@ -517,6 +569,28 @@ async function recipeView(current, id) {
 
 // Einstellungen
 
+function aiSettings() {
+  const box = h("div", {}, h("p", { className: "muted" }, "Lädt die Modelle …"));
+  const error = h("p", { className: "error", role: "alert" });
+  api("ai").then(({ ready, model, models }) => {
+    let saved = model;
+    const select = h("select", { onchange: async () => {
+      error.textContent = "";
+      try { saved = (await api("ai", "PUT", { model: select.value })).model; }
+      catch (err) { error.textContent = err.message; select.value = saved; }
+    } }, models.map((m) => h("option", { value: m.id }, m.name)));
+    select.value = saved;
+    box.replaceChildren(
+      ready ? "" : h("div", { className: "note warn" },
+        h("p", {}, "Es fehlt noch der API-Schlüssel von OpenRouter:"),
+        h("p", {}, "1. Lege ihn auf ", h("a", { href: "https://openrouter.ai/keys", target: "_blank", rel: "noopener" }, "openrouter.ai/keys"), " an. Guthaben brauchst du nicht."),
+        h("p", {}, "2. Trage ihn in Home Assistant beim Add-on „Roxy Home App“ unter „Konfiguration“ ein, speichere und starte das Add-on neu.")),
+      h("label", {}, "Modell", select), error,
+      h("p", { className: "muted" }, "Zur Wahl stehen nur kostenlose Modelle. Fällt eines aus, springt ein anderes kostenloses ein. Für einen Tipp gehen Messwerte, Rezept, Bewertung und Notizen dieses Bezugs und Eckdaten früherer an OpenRouter und den Anbieter des Modells. Er kann sie speichern oder zum Training nutzen."));
+  }, (err) => box.replaceChildren(h("p", { className: "error" }, err.message)));
+  return box;
+}
+
 function settingsView() {
   const error = h("p", { className: "error", role: "alert" });
   const release = h("input", { type: "checkbox", onchange: async () => {
@@ -537,6 +611,7 @@ function settingsView() {
     h("label", { className: "check" }, release, "Für die Roxy-App freigeben"),
     h("p", { className: "muted" }, "Die Maschine lässt nur eine Verbindung zu. Solange sie freigegeben ist, zeichnet diese App keine Bezüge auf."),
     error,
+    h("h2", {}, "KI-Tipps"), aiSettings(),
     h("h2", {}, "Diagnose"),
     h("p", { className: "muted" }, "Das Protokoll zeigt Verbindungen und Fehler, die Rohdaten sind die letzten Nachrichten der Maschine im Original."),
     h("div", { className: "row" },

@@ -31,13 +31,14 @@ cd legacy && npm ci && npm run build
 ```
 
 Die App braucht kein Home Assistant: Ohne `options.json` im Datenordner gelten die Umgebungsvariablen
-`ROXY_DATA`, `ROXY_PORT`, `ROXY_ADDRESS` und `ROXY_DEMO`.
+`ROXY_DATA`, `ROXY_PORT`, `ROXY_ADDRESS`, `ROXY_DEMO` und `ROXY_OPENROUTER_KEY`.
 
 | Datei in `roxy/app/roxy_app` | Aufgabe |
 |---|---|
 | `link.py` | Bluetooth-Verbindung |
 | `protocol.py` | Nachrichten der Maschine lesen |
 | `recorder.py` | Beginn und Ende eines Bezugs erkennen |
+| `ai.py` | KI-Tipps über OpenRouter |
 | `store.py` | SQLite-Datenbank |
 | `hub.py`, `web.py` | Verteilung an die Oberfläche, HTTP und WebSocket |
 | `static/` | Oberfläche |

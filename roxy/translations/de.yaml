@@ -7,6 +7,11 @@ configuration:
   demo:
     name: Demo
     description: Spielt einen aufgezeichneten Bezug ab, statt sich mit der Maschine zu verbinden.
+  openrouter_schluessel:
+    name: API-Schlüssel von OpenRouter
+    description: >-
+      Für KI-Tipps. Anlegen unter openrouter.ai/keys, auch ohne Guthaben. Leer lassen, wenn du
+      keine Tipps willst.
   adresse:
     name: Bluetooth-Adresse
     description: Nur nötig, wenn mehrere Roxys in Reichweite sind. Sonst leer lassen.

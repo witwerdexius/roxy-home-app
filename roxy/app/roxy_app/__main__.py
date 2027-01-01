@@ -15,6 +15,7 @@ from pathlib import Path
 
 from aiohttp import web
 
+from .ai import Ai
 from .hub import Hub
 from .store import Store
 from .web import create_app
@@ -30,12 +31,14 @@ def settings(env=os.environ) -> dict:
         "address": env.get("ROXY_ADDRESS", ""),
         "demo": env.get("ROXY_DEMO") == "1",
         "ingress_only": False,
+        "ai_key": env.get("ROXY_OPENROUTER_KEY", "").strip(),
     }
     options_file = data / "options.json"  # legt der Supervisor für jedes Add-on an
     if options_file.exists():
         options = json.loads(options_file.read_text("utf-8"))
         values["address"] = options.get("adresse") or ""
         values["demo"] = bool(options.get("demo"))
+        values["ai_key"] = (options.get("openrouter_schluessel") or "").strip()
         values["ingress_only"] = not options.get("direktzugriff")
     return values
 
@@ -48,7 +51,7 @@ async def main() -> None:
     demo = conf["demo"]
     # Demo-Bezüge bleiben getrennt von den echten.
     store = Store(conf["data"] / ("demo.db" if demo else "roxy.db"))
-    hub = Hub(store, demo=demo)
+    hub = Hub(store, demo=demo, ai=Ai(conf["ai_key"]))
     logging.getLogger().addHandler(hub.log)
     released = store.get("released", False)
     if demo:
