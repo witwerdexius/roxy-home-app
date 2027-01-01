@@ -6,8 +6,8 @@ if (window.self !== window.top) document.documentElement.classList.add("embedded
 const main = document.getElementById("main");
 const LIVE_SPAN = 30; // s, so breit ist die Zeitachse beim laufenden Bezug mindestens
 
-const state = { status: "offline", live: {}, recipe: null, shot: null };
-let view = null; // { onState?, onShot?, destroy? } der offenen Seite
+const state = { status: "offline", live: {}, recipe: null, shot: null, loaded: false };
+let view = null; // { onState?, onShot?, onSaved?, destroy? } der offenen Seite
 let renders = 0;
 
 // Hilfen
@@ -117,9 +117,15 @@ function receive(message) {
   if (type === "state" || type === "snapshot") {
     const { shot, type: _, ...rest } = message;
     Object.assign(state, rest);
-    if (type === "snapshot") { state.shot = shot; view?.onShot?.(); }
+    if (type === "snapshot") {
+      state.shot = shot;
+      state.loaded = true;
+      if (shot?.running) openRunning();
+      view?.onShot?.();
+    }
   } else if (type === "start") {
     state.shot = { running: true, samples: [], recipe: message.recipe };
+    openRunning();
     view?.onShot?.();
   } else if (type === "sample") {
     state.live = message.live;
@@ -130,8 +136,14 @@ function receive(message) {
   } else if (message.shot) { // end, final
     state.shot = message.shot;
     view?.onShot?.();
+    view?.onSaved?.();
   }
   changed();
+}
+
+/** Ein neuer Bezug öffnet sich von selbst, aber nur aus der Liste: Eingaben gehen nicht verloren. */
+function openRunning() {
+  if (["", "#live", "#bezuege"].includes(location.hash)) location.hash = RUNNING;
 }
 
 const STATUS = {
@@ -147,9 +159,13 @@ const STATUS = {
 function changed() {
   const [text, color] = STATUS[state.status] ?? [state.status, "#888"];
   const el = document.getElementById("status");
-  const label = state.demo ? `Demo: ${text}` : text;
+  const running = state.shot?.running && location.hash !== RUNNING;
+  const label = running ? "Bezug läuft ›" : state.demo ? `Demo: ${text}` : text;
   if (el.textContent !== label) el.textContent = label;
   el.style.setProperty("--dot", color);
+  el.href = running ? RUNNING : "#einstellungen";
+  const { temp, temp_target: target } = state.live;
+  document.getElementById("temp").textContent = temp === undefined ? "" : `${num(temp)} / ${num(target, 0)} °C`;
   view?.onState?.();
 }
 
@@ -194,53 +210,42 @@ function plot(resting) {
 const releaseButton = (released, label, props) =>
   action(label, () => api("link", "PUT", { released }), props);
 
-// Live
+// Laufender Bezug. Beim Pumpenstopp wird daraus die Seite des gespeicherten Bezugs.
 
-function liveView() {
+const RUNNING = "#bezug/aktuell";
+
+function runningView() {
   const notice = h("div");
-  const below = h("div", { className: "below" });
-  const resting = () => {
-    const { live, shot, recipe } = state;
-    const time = (shot?.recipe ?? recipe)?.duration;
-    const sample = live.t !== undefined || live.temp !== undefined
-      ? [live.t, live.pressure, live.pressure_target, live.flow, live.flow_target, live.temp, live.temp_target, live.weight]
-      : null;
-    if (sample && live.t === undefined && shot?.duration) { // in Ruhe: Ergebnis des letzten Bezugs
-      sample[F.w] = shot.weight;
-      sample[F.t] = shot.duration;
-    }
-    return { sample, weight: live.weight_target ?? (shot?.weight_target || null), time };
-  };
-  const p = plot(resting);
+  const p = plot(() => ({
+    sample: state.shot?.samples.at(-1) ?? null,
+    weight: state.live.weight_target,
+    time: (state.shot?.recipe ?? state.recipe)?.duration,
+  }));
   main.classList.add("fit");
-  main.replaceChildren(h("div", { className: "live" }, notice, p.parts), below);
+  main.replaceChildren(h("div", { className: "first" }, notice, p.parts,
+    h("p", { className: "foot muted" }, state.recipe ? `Bezug läuft. Rezept: ${state.recipe.name}` : "Bezug läuft.")));
+  const onShot = () => {
+    const { shot, loaded } = state;
+    if (shot?.id && !shot.running) location.replace(`#bezug/${shot.id}`);
+    else if (shot) p.chart.set(shot.samples, LIVE_SPAN); // auch kurz nach dem Ende, bis er gespeichert ist
+    else if (loaded) location.replace("#bezuege");
+  };
+  const onState = watchNotice(notice);
+  onShot();
+  return { onShot, onState, destroy: () => p.chart.destroy() };
+}
 
+/** Hinweis nur neu aufbauen, wenn sich der Zustand ändert, sonst verliert der Knopf den Fokus. */
+function watchNotice(box) {
   let shown;
-  const onState = () => {
-    p.show();
+  const update = () => {
     const key = JSON.stringify([state.status, state.detail]);
     if (key === shown) return;
     shown = key;
-    notice.replaceChildren(...statusNotice());
+    box.replaceChildren(...statusNotice());
   };
-  let footer;
-  const onShot = () => {
-    const shot = state.shot;
-    p.chart.set(shot?.samples ?? [], shot?.running ? LIVE_SPAN : 10);
-    const key = JSON.stringify([shot?.id, shot?.running, state.recipe?.id, state.status]);
-    if (key === footer) return;
-    footer = key;
-    const caption = !shot ? "Noch kein Bezug aufgezeichnet. Starte ihn wie gewohnt an der Maschine, die Kurve erscheint von selbst."
-      : shot.running ? "Bezug läuft." : shot.started_at ? `Letzter Bezug: ${when(shot.started_at)}.` : "";
-    below.replaceChildren(
-      h("p", { className: "muted" }, caption, state.recipe ? ` Rezept: ${state.recipe.name}.` : ""),
-      h("div", { className: "pair" },
-        shot?.id && !shot.running ? h("a", { className: "button main", href: `#bezug/${shot.id}` }, "Bewerten") : null,
-        state.status === "connected" && !shot?.running ? releaseButton(true, "Verbindung freigeben") : null));
-  };
-  onState();
-  onShot();
-  return { onState: () => { onState(); onShot(); }, onShot, destroy: () => p.chart.destroy() };
+  update();
+  return update;
 }
 
 function statusNotice() {
@@ -281,15 +286,17 @@ async function shotsView(current) {
       list.append(...shots.map(shotItem));
       oldest = shots.at(-1)?.started_at ?? oldest;
       empty.textContent = list.children.length ? ""
-        : flushes.checked ? "Keine Bezüge. Spülen und Heißwasser sind ausgeblendet." : "Noch keine Bezüge aufgezeichnet.";
+        : flushes.checked ? "Keine Bezüge. Spülen und Heißwasser sind ausgeblendet." : "Noch keine Bezüge. Starte einen wie gewohnt an der Maschine, er öffnet sich von selbst.";
       more.replaceChildren(...(shots.length === PAGE ? action("Ältere laden", () => load(false)) : []));
     } catch (err) { error.textContent = err.message; }
   };
   await load(true);
   if (!current()) return null;
-  main.replaceChildren(list, empty, error, more,
+  const notice = h("div");
+  const onState = watchNotice(notice);
+  main.replaceChildren(notice, list, empty, error, more,
     h("label", { className: "check" }, flushes, "Spülen und Heißwasser ausblenden"));
-  return {};
+  return { onState, onSaved: () => load(true) };
 }
 
 function shotItem(shot) {
@@ -302,6 +309,7 @@ function shotItem(shot) {
 }
 
 async function shotView(current, id) {
+  if (id === "aktuell") return runningView();
   const [loaded, recipes] = await Promise.all([api(`shots/${id}`), api("recipes")]);
   if (!current()) return null;
   let shot = loaded;
@@ -359,11 +367,11 @@ async function shotView(current, id) {
   const kind = h("input", { type: "checkbox", checked: shot.kind === "spuelen",
     onchange: () => attempt(() => save({ kind: kind.checked ? "spuelen" : "espresso" })) });
 
-  main.replaceChildren(
+  // Erster Bildschirm: Kurve und Sterne. Der Rest klappt auf.
+  const more = h("div", { hidden: true },
     h("p", {}, when(shot.started_at), shot.recipe && !shot.recipe_id ? ` · Rezept „${shot.recipe.name}“ (gelöscht)` : ""),
     shot.complete ? "" : h("div", { className: "note warn" }, "Die Aufzeichnung ist unvollständig, weil die Verbindung zeitweise fehlte."),
-    ...p.parts, facts,
-    h("h2", {}, "Bewertung"), rating, problem,
+    facts,
     h("div", { className: "fields" }, h("label", { className: "wide" }, "Rezept", recipe)),
     h("div", { style: "height:12px" }), own.el,
     h("div", { className: "row" }, action("Speichern", async (button) => {
@@ -372,7 +380,7 @@ async function shotView(current, id) {
       setTimeout(() => { button.textContent = "Speichern"; }, 1500);
     }, { className: "main" })),
     h("label", { className: "check" }, kind, "Kein Espresso (Spülen oder Heißwasser)"),
-    table(shot.samples),
+    table(() => shot.samples),
     h("div", { className: "row" },
       h("a", { className: "button", href: `#rezept/aus-${shot.id}` }, "Als Rezept übernehmen"),
       deletion("Bezug löschen", async () => {
@@ -380,14 +388,33 @@ async function shotView(current, id) {
         if (state.shot?.id === shot.id) state.shot = null;
         location.hash = "#bezuege";
       })));
-  return { destroy: () => p.chart.destroy() };
+  const details = h("button", { type: "button", "aria-expanded": false, onclick: () => {
+    more.hidden = !more.hidden;
+    details.setAttribute("aria-expanded", !more.hidden);
+    main.scrollTo({ top: more.hidden ? 0 : more.offsetTop - main.offsetTop, behavior: "smooth" });
+  } }, "Details");
+  main.classList.add("fit");
+  main.replaceChildren(
+    h("div", { className: "first" }, p.parts, h("div", { className: "foot" }, rating, details), problem), more);
+  return {
+    // Direkt nach dem Bezug kommen noch Nachlauf und Endgewicht.
+    onShot: () => {
+      if (state.shot?.id !== shot.id) return;
+      shot = { ...shot, ...state.shot };
+      p.chart.set(shot.samples, 10);
+      showFacts();
+    },
+    destroy: () => p.chart.destroy(),
+  };
 }
 
 function table(samples) {
+  const rows = h("tbody");
   const columns = [["Zeit", F.t], ["Druck", F.p], ["Soll", F.pt], ["Flow", F.f], ["Soll", F.ft], ["Temp", F.temp], ["Soll", F.tt], ["Gewicht", F.w]];
-  return h("details", {}, h("summary", {}, "Messwerte als Tabelle"), h("div", { className: "scroll" }, h("table", {},
-    h("thead", {}, h("tr", {}, columns.map(([name]) => h("th", {}, name)))),
-    h("tbody", {}, samples.map((s) => h("tr", {}, columns.map(([, key]) => h("td", {}, num(s[key])))))))));
+  return h("details", {
+    ontoggle: () => rows.replaceChildren(...samples().map((s) => h("tr", {}, columns.map(([, key]) => h("td", {}, num(s[key])))))),
+  }, h("summary", {}, "Messwerte als Tabelle"), h("div", { className: "scroll" }, h("table", {},
+    h("thead", {}, h("tr", {}, columns.map(([name]) => h("th", {}, name)))), rows)));
 }
 
 // Formulare
@@ -517,7 +544,6 @@ function settingsView() {
 // Seiten
 
 const PAGES = {
-  live: ["Live", liveView, "live"],
   bezuege: ["Bezüge", shotsView, "bezuege"],
   bezug: ["Bezug", shotView, "bezuege"],
   rezepte: ["Rezepte", recipesView, "rezepte"],
@@ -527,12 +553,15 @@ const PAGES = {
 
 async function render() {
   const [name, id] = location.hash.slice(1).split("/");
-  const [title, open, tab] = PAGES[name] ?? PAGES.live;
+  const [title, open, tab] = PAGES[name] ?? PAGES.bezuege;
   const run = ++renders;
   const current = () => run === renders;
   view?.destroy?.();
   view = null;
-  document.getElementById("title").textContent = title;
+  const back = name === "bezug" || name === "rezept";
+  document.getElementById("title").replaceChildren(
+    back ? h("a", { href: `#${tab}`, "aria-label": `Zurück zu ${PAGES[tab][0]}` }, `‹ ${title}`) : title);
+  changed();
   for (const a of document.querySelectorAll("#tabs a")) {
     if (a.hash === `#${tab}`) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
@@ -550,6 +579,5 @@ async function render() {
 }
 
 addEventListener("hashchange", render);
-changed();
 render();
 connect();

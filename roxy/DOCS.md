@@ -5,9 +5,11 @@
 1. Schließe die Roxy-App auf allen Geräten. Die Maschine lässt nur **eine** Bluetooth-Verbindung zu.
    Auch eine andere Roxy-Integration in Home Assistant würde die Verbindung belegen.
 2. Schalte die Maschine ein und öffne „Roxy“ in der Seitenleiste. Oben rechts steht „Verbunden“.
-3. Starte einen Bezug wie gewohnt an der Maschine. Kurve und Aufzeichnung beginnen von selbst.
+3. Starte einen Bezug wie gewohnt an der Maschine. Er öffnet sich von selbst, wenn du gerade auf der
+   Liste „Bezüge“ bist. Auf anderen Seiten tippe oben rechts auf „Bezug läuft“.
 
-Brauchst du die Roxy-App, tippe auf „Verbindung freigeben“. Bis du wieder verbindest, zeichnet
+Brauchst du die Roxy-App, schalte unter Einstellungen „Für die Roxy-App
+freigeben“ ein. Bis du wieder verbindest, zeichnet
 diese App nichts auf.
 
 ## Was die Werte bedeuten

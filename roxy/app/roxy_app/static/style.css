@@ -16,13 +16,15 @@ body {
    Weichzeichner über den oberen Rand. */
 header {
   position: fixed; inset: 0 0 auto; z-index: 10; height: calc(var(--bar-height) + var(--safe-top));
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  display: flex; align-items: center; gap: 14px;
   padding: var(--safe-top) calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left));
   background: var(--bar);
 }
 h1 { font-size: 19px; margin: 0; }
 h2 { font-size: 17px; margin: 24px 0 8px; }
-#status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 15px; }
+#title a { color: inherit; text-decoration: none; display: flex; align-items: center; min-height: 44px; }
+#temp { margin-left: auto; font-size: 15px; font-variant-numeric: tabular-nums; }
+#status { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--muted); font-size: 15px; text-decoration: none; }
 #status::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--dot, #888); }
 main {
   overflow-y: auto; -webkit-overflow-scrolling: touch;
@@ -52,17 +54,14 @@ main > * { max-width: 1100px; margin-left: auto; margin-right: auto; }
 .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; font-size: 14px; margin: 8px 0; }
 .legend i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; margin-right: 6px; vertical-align: -2px; }
 
-/* Live-Ansicht: alles passt ohne Scrollen, die Kurve nimmt den übrigen Platz. */
+/* Bezug: Kacheln, Kurve und Sterne passen ohne Scrollen, die Kurve nimmt den übrigen Platz. */
 main.fit { display: flex; flex-direction: column; padding-bottom: 12px; }
-main.fit > * { width: 100%; }
-.fit .live { flex: 1; display: flex; flex-direction: column; }
+main.fit > * { width: 100%; flex: none; }
+.fit .first { flex: 0 0 100%; display: flex; flex-direction: column; }
 .fit .chart { flex: 1 1 150px; min-height: 150px; height: auto; }
 .fit .legend { margin: 6px 0; gap: 4px 12px; }
-.below p { margin: 0 0 8px; font-size: 15px; }
-.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
-.pair > * { padding: 8px 6px; font-size: 15px; text-align: center; }
-.pair .error { grid-column: 1 / -1; padding: 0; }
-.pair .error:empty { display: none; }
+.foot { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin: 0; }
+.first .error { margin: 0; }
 
 .note { background: var(--card); border-radius: 10px; padding: 12px 14px; margin-top: 10px; margin-bottom: 10px; }
 .note.warn { border-left: 4px solid var(--warn); }
@@ -131,10 +130,6 @@ summary { min-height: 44px; display: flex; align-items: center; cursor: pointer;
   #tabs a { padding: 0 12px; min-height: 44px; }
   .fit .chart { flex-basis: 110px; min-height: 110px; margin-top: 6px; }
   .fit .legend { margin: 0 0 4px; font-size: 12px; }
-  .below { display: flex; align-items: center; gap: 16px; }
-  .below p { flex: 1; margin: 0; font-size: 14px; }
-  .below .pair { display: flex; }
-  .below .pair > * { min-height: 36px; padding: 4px 14px; font-size: 15px; }
   .tile { padding: 2px 8px; flex-wrap: nowrap; column-gap: 5px; }
   .tile span { font-size: 13px; }
   .tile b { font-size: 17px; }
