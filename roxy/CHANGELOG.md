@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.4.1
+
+- Die Seite lässt sich am iPhone nicht mehr samt Leisten verschieben
+
 ## 0.4.0
 
 - KI-Tipp zu jedem Bezug über OpenRouter: eine Änderung für den nächsten Bezug, mit Begründung.
