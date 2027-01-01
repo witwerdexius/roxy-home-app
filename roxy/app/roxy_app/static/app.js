@@ -31,6 +31,14 @@ const when = (seconds) => new Date(seconds * 1000).toLocaleString("de-DE",
   { weekday: "short", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
 const stars = (rating) => rating ? "★".repeat(rating) : "";
 
+/** Kleine Vorlieben dieses Geräts. Ohne Speicher (privater Modus) gelten die Vorgaben. */
+function remembered(key) {
+  try { return localStorage.getItem(`roxy.${key}`) === "1"; } catch { return false; }
+}
+function remember(key, on) {
+  try { localStorage.setItem(`roxy.${key}`, on ? "1" : "0"); } catch { /* dann eben nicht */ }
+}
+
 async function api(path, method = "GET", body) {
   let response;
   try {
@@ -253,30 +261,34 @@ async function shotsView(current) {
   const empty = h("p", { className: "muted" });
   const error = h("p", { className: "error", role: "alert" });
   const more = h("div", { className: "row" });
-  const flushes = h("input", { type: "checkbox", onchange: () => load(true) });
+  const flushes = h("input", { type: "checkbox", checked: remembered("hideFlushes"), onchange: () => {
+    remember("hideFlushes", flushes.checked);
+    load(true);
+  } });
   let oldest = null;
   const PAGE = 50;
   const load = async (reset) => {
     error.textContent = "";
     if (reset) oldest = null;
     try {
-      const shots = await api(`shots?limit=${PAGE}&flushes=${flushes.checked ? 1 : 0}${oldest ? `&before=${oldest}` : ""}`);
+      const shots = await api(`shots?limit=${PAGE}&flushes=${flushes.checked ? 0 : 1}${oldest ? `&before=${oldest}` : ""}`);
       if (reset) list.replaceChildren();
       list.append(...shots.map(shotItem));
       oldest = shots.at(-1)?.started_at ?? oldest;
-      empty.textContent = list.children.length ? "" : "Noch keine Bezüge aufgezeichnet.";
+      empty.textContent = list.children.length ? ""
+        : flushes.checked ? "Keine Bezüge. Spülen und Heißwasser sind ausgeblendet." : "Noch keine Bezüge aufgezeichnet.";
       more.replaceChildren(...(shots.length === PAGE ? action("Ältere laden", () => load(false)) : []));
     } catch (err) { error.textContent = err.message; }
   };
   await load(true);
   if (!current()) return null;
   main.replaceChildren(list, empty, error, more,
-    h("label", { className: "check" }, flushes, "Auch Spülen und Heißwasser zeigen"));
+    h("label", { className: "check" }, flushes, "Spülen und Heißwasser ausblenden"));
   return {};
 }
 
 function shotItem(shot) {
-  const details = [shot.recipe?.name ?? "Ohne Rezept", shot.kind === "spuelen" && "Spülen", !shot.complete && "unvollständig"];
+  const details = [shot.recipe?.name ?? "Ohne Rezept", shot.kind === "spuelen" && "Spülen oder Heißwasser", !shot.complete && "unvollständig"];
   return h("li", {}, h("a", { href: `#bezug/${shot.id}` },
     h("span", {}, when(shot.started_at)),
     h("span", { className: "end" }, `${num(shot.weight)} g in ${num(shot.duration)} s`),

@@ -15,8 +15,8 @@ diese App nichts auf.
 - **Große Zahl:** Messwert. **Kleine Zahl:** Ziel. Ein Finger auf der Kurve zeigt die Werte dort.
 - **Solldruck und Sollflow** sind je nach Profilstufe Ziel oder Obergrenze.
 - **Bezugszeit** endet mit dem Pumpenstopp. Nachlaufende Tropfen bis 5 g zählen zum Gewicht.
-- **Spülen und Heißwasser** (unter 1 bar oder unter 5 g) sind in der Liste ausgeblendet. Liegt die
-  App falsch, ändere das beim Bezug.
+- **Spülen und Heißwasser** (unter 1 bar oder unter 5 g) sind in der Liste so gekennzeichnet und
+  lassen sich ausblenden. Liegt die App falsch, ändere das beim Bezug.
 
 ## Rezepte
 

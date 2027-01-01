@@ -140,7 +140,7 @@ class Hub:
         if rec:
             shot = {"id": rec.id, "running": rec.running, "samples": rec.samples}
         else:
-            last = self.store.shots(limit=1)
+            last = self.store.shots(limit=1, flushes=True)
             shot = self.store.shot(last[0]["id"]) if last else None
         return self.state() | {"type": "snapshot", "shot": shot}
 
