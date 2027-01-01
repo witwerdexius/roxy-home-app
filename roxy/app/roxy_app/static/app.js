@@ -385,6 +385,7 @@ async function shotView(current, id) {
   const recipe = h("select", { onchange: () => attempt(async () => {
     await save({ recipe_id: recipe.value ? Number(recipe.value) : null });
     own.fill({ dose: shot.dose, grind: shot.grind });
+    tip.show();
   }) }, h("option", { value: "" }, "Ohne Rezept"), recipes.map((r) => h("option", { value: r.id }, r.name)));
   recipe.value = shot.recipe_id ?? "";
   const kind = h("input", { type: "checkbox", checked: shot.kind === "spuelen",
@@ -463,6 +464,10 @@ function tipBox(current, fetchTip) {
         button.textContent = "Denkt nach …";
         try { await fetchTip(); show(); } finally { button.textContent = label; }
       }, { className: "main" })));
+      if (current().recipe_id) {
+        content.push(h("p", { className: "muted" }, "Passen Mahlgrad und Dosis schon? ",
+          h("a", { href: `#profil/${current().recipe_id}` }, "Profil verbessern")));
+      }
       if (!tip) content.push(h("p", { className: "muted" }, "Gib vorher Geschmack und Sterne an, dann wird der Tipp genauer."));
     }
     box.replaceChildren(...content);
@@ -561,17 +566,125 @@ async function recipeView(current, id) {
   }
   if (!current()) return null;
   const f = form(RECIPE_FIELDS, values);
-  main.replaceChildren(f.el, h("div", { className: "row" },
+  const stages = stageEditor(values.stages ?? []);
+  main.replaceChildren(f.el,
+    h("h2", {}, "Profil-Stufen"),
+    h("p", { className: "muted" }, "Übertrage sie aus der Roxy-App, dann kann die KI dein Profil verbessern. An die Maschine geht nichts."),
+    stages.el,
+    h("div", { className: "row" },
     action("Speichern", async () => {
-      await api(existing ? `recipes/${id}` : "recipes", existing ? "PATCH" : "POST", f.read());
+      await api(existing ? `recipes/${id}` : "recipes", existing ? "PATCH" : "POST", { ...f.read(), stages: stages.read() });
       location.hash = "#rezepte";
     }, { className: "main" }),
     h("a", { className: "button", href: "#rezepte" }, "Abbrechen"),
+    existing && values.stages.length ? h("a", { className: "button", href: `#profil/${id}` }, "Profil verbessern") : null,
     existing ? deletion("Rezept löschen", async () => {
       await api(`recipes/${id}`, "DELETE");
       location.hash = "#rezepte";
     }) : null));
   return {};
+}
+
+// Profil eines Rezepts
+
+const STAGE_FIELDS = [
+  { key: "temp", label: "Temperatur (°C)", number: true },
+  { key: "start", label: "Sollwert am Anfang", number: true },
+  { key: "end", label: "Sollwert am Ende", number: true },
+  { key: "time", label: "Zeit (s)", number: true },
+  { key: "advance", label: "Weiterschaltdruck (bar)", number: true },
+];
+
+/** Stufen eingeben wie in der Roxy-App. */
+function stageEditor(stages) {
+  const list = h("div");
+  let items = [];
+  const number = () => items.forEach((item, i) => { item.title.textContent = `Stufe ${i + 1}`; });
+  const add = (values) => {
+    const title = h("b");
+    const mode = h("select", { "aria-label": "Regelung" },
+      h("option", { value: "flow" }, "Flow (ml/s)"), h("option", { value: "druck" }, "Druck (bar)"));
+    mode.value = values.mode ?? "flow";
+    const f = form(STAGE_FIELDS, values);
+    f.el.insertBefore(h("label", {}, "Regelung", mode), f.el.firstChild);
+    const item = { title, read: () => ({ mode: mode.value, ...f.read() }) };
+    const el = h("div", { className: "note" }, title, f.el, h("div", { className: "row" },
+      h("button", { type: "button", className: "bad", onclick: () => {
+        list.removeChild(el);
+        items = items.filter((other) => other !== item);
+        number();
+      } }, "Stufe entfernen")));
+    items.push(item);
+    list.append(el);
+    number();
+  };
+  stages.forEach(add);
+  return {
+    el: h("div", {}, list,
+      h("button", { type: "button", onclick: () => add({}) }, "Stufe hinzufügen"),
+      h("p", { className: "muted" }, "Weiterschaltdruck leer lassen heißt „Aus“. Ist in der letzten Stufe keine Zeit eingetragen, läuft sie bis zum Zielgewicht.")),
+    read: () => items.map((item) => item.read()),
+  };
+}
+
+/** Stufen als Tabelle. Mit `old` sind geänderte Werte hervorgehoben, der alte steht daneben. */
+function stageTable(stages, old) {
+  const target = (s) => `${plain(s.start)}${s.end === s.start ? "" : ` → ${plain(s.end)}`} ${s.mode === "flow" ? "ml/s" : "bar"}`;
+  const columns = [
+    ["Soll", target],
+    ["Temp", (s) => `${plain(s.temp)} °C`],
+    ["Zeit", (s) => s.time === null ? "–" : `${plain(s.time)} s`],
+    ["Weiter bei", (s) => s.advance === null ? "aus" : `${plain(s.advance)} bar`],
+  ];
+  const cell = (s, before, text) => {
+    const now = text(s);
+    if (!old || (before && text(before) === now)) return h("td", {}, now);
+    return h("td", { className: "new" }, h("b", {}, now), before ? h("small", {}, `statt ${text(before)}`) : h("small", {}, "neu"));
+  };
+  return h("div", { className: "scroll" }, h("table", { className: "stages" },
+    h("thead", {}, h("tr", {}, h("th", {}, "Stufe"), columns.map(([name]) => h("th", {}, name)))),
+    h("tbody", {}, stages.map((s, i) => h("tr", {}, h("td", {}, String(i + 1)), columns.map(([, text]) => cell(s, old?.[i], text)))))));
+}
+
+async function profileView(current, id) {
+  let recipe = (await api("recipes")).find((r) => r.id === Number(id));
+  if (!recipe) throw new Error("Das Rezept gibt es nicht mehr.");
+  if (!current()) return null;
+  const box = h("div");
+  let ready;
+  const show = () => {
+    ready = state.ai;
+    const { stages, profile_tip: tip } = recipe;
+    const same = tip && JSON.stringify(tip.stages) === JSON.stringify(stages);
+    const label = tip ? "Neuen Vorschlag holen" : "Vorschlag holen";
+    box.replaceChildren(
+      h("h2", {}, `Profil von „${recipe.name}“`),
+      stages.length ? stageTable(stages) : h("p", { className: "muted" }, "Noch keine Stufen eingetragen."),
+      h("h2", {}, "Vorschlag der KI"),
+      ...(tip ? [
+        h("div", { className: "note" }, h("p", {}, h("b", {}, tip.text)), tip.why ? h("p", {}, tip.why) : "",
+          h("p", { className: "muted" }, `${tip.model}, ${when(tip.at)}`)),
+        ...(same ? [h("p", { className: "muted" }, "Das Profil bleibt, wie es ist.")] : [
+          stageTable(tip.stages, stages),
+          tip.stages.length < stages.length ? h("p", { className: "muted" }, "Die übrigen Stufen fallen weg.") : "",
+          h("p", { className: "muted" }, "Stell die Werte selbst in der Roxy-App ein. Übernimm sie danach hier, damit die KI die Wirkung vergleichen kann."),
+          h("div", { className: "row" }, action("Ins Rezept übernehmen", async () => {
+            recipe = await api(`recipes/${id}`, "PATCH", { stages: tip.stages });
+            show();
+          })),
+        ]),
+      ] : [h("p", { className: "muted" }, "Die KI vergleicht die letzten fünf Bezüge mit Kaffee und diesem Rezept. Gib bei ihnen Geschmack und Sterne an. Mahlgrad und Dosis sollten schon ungefähr passen.")]),
+      state.ai === false
+        ? h("p", { className: "muted" }, "Dafür fehlt noch der API-Schlüssel von OpenRouter. ", h("a", { href: "#einstellungen" }, "So richtest du ihn ein"))
+        : h("div", { className: "row" }, action(label, async (button) => {
+          button.textContent = "Denkt nach …";
+          try { recipe = await api(`recipes/${id}/profile-tip`, "POST", {}); show(); } finally { button.textContent = label; }
+        }, { className: "main" })),
+      h("div", { className: "row" }, h("a", { className: "button", href: `#rezept/${id}` }, "Rezept bearbeiten")));
+  };
+  show();
+  main.replaceChildren(box);
+  return { onState: () => { if (state.ai !== ready) show(); } };
 }
 
 // Einstellungen
@@ -635,6 +748,7 @@ const PAGES = {
   bezug: ["Bezug", shotView, "bezuege"],
   rezepte: ["Rezepte", recipesView, "rezepte"],
   rezept: ["Rezept", recipeView, "rezepte"],
+  profil: ["Profil", profileView, "rezepte"],
   einstellungen: ["Einstellungen", settingsView, "einstellungen"],
 };
 
@@ -645,7 +759,7 @@ async function render() {
   const current = () => run === renders;
   view?.destroy?.();
   view = null;
-  const back = name === "bezug" || name === "rezept";
+  const back = ["bezug", "rezept", "profil"].includes(name);
   document.getElementById("title").replaceChildren(
     back ? h("a", { href: `#${tab}`, "aria-label": `Zurück zu ${PAGES[tab][0]}` }, `‹ ${title}`) : title);
   changed();

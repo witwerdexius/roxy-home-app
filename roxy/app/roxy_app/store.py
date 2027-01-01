@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS recipes (
     temp REAL,
     profile TEXT NOT NULL DEFAULT '',
     notes TEXT NOT NULL DEFAULT '',
+    stages TEXT,
+    profile_tip TEXT,
     created_at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS shots (
@@ -65,6 +67,12 @@ RECIPE_FIELDS = {
     "profile": 120,
     "notes": 2000,
 }
+# Stufen eines Profils, wie sie die Roxy-App zeigt. Die Grenzen sind von uns und großzügig.
+MAX_STAGES = 10
+STAGE_TEMP = (20, 110)
+STAGE_TARGET = {"flow": (0, 15), "druck": (0, 12)}  # ml/s oder bar
+STAGE_TIME = (0.1, 300)
+STAGE_ADVANCE = (0.1, 12)
 SHOT_FIELDS = {"dose": (1, 50), "grind": 40, "notes": 2000}
 
 
@@ -94,6 +102,37 @@ def _clean(data: dict, fields: dict) -> dict:
     return out
 
 
+def clean_stages(stages) -> list[dict]:
+    """Profil-Stufen prüfen, egal ob von dir oder von der KI.
+
+    mode: Flow oder Druck geregelt, start und end: Sollwert am Anfang und Ende, time: Dauer in s
+    (leer: bis zum Zielgewicht), advance: Weiterschaltdruck in bar (leer: aus).
+    """
+    if not isinstance(stages, list) or len(stages) > MAX_STAGES:
+        raise Invalid(f"Ein Profil hat höchstens {MAX_STAGES} Stufen")
+    out = []
+    for number, stage in enumerate(stages, 1):
+        mode = stage.get("mode") if isinstance(stage, dict) else None
+        if mode not in ("flow", "druck"):
+            raise Invalid(f"Stufe {number}: Flow oder Druck erwartet")
+        target = STAGE_TARGET[mode]
+        rules = {"temp": STAGE_TEMP, "start": target, "end": target}
+        rules |= {"time": STAGE_TIME, "advance": STAGE_ADVANCE}
+        try:
+            values = _clean({key: stage.get(key) for key in rules}, rules)
+        except Invalid as err:
+            raise Invalid(f"Stufe {number}, {err}") from None
+        for key, name in (("temp", "Temperatur"), ("start", "Sollwert")):
+            if values[key] is None:
+                raise Invalid(f"Stufe {number}: {name} fehlt")
+        if values["end"] is None:
+            values["end"] = values["start"]
+        if values["time"] is None and number < len(stages):
+            raise Invalid(f"Stufe {number}: Zeit fehlt, nur die letzte Stufe kommt ohne aus")
+        out.append({"mode": mode, **values})
+    return out
+
+
 class Store:
     def __init__(self, path: Path | str) -> None:
         self._db = sqlite3.connect(path, isolation_level=None)
@@ -101,10 +140,15 @@ class Store:
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA foreign_keys=ON")
         self._db.executescript(SCHEMA)
-        known = {row["name"] for row in self._db.execute("PRAGMA table_info(shots)")}
-        for column in ("taste", "tip"):  # seit 0.4.0
-            if column not in known:
-                self._db.execute(f"ALTER TABLE shots ADD COLUMN {column} TEXT")
+        # Spalten, die ältere Datenbanken noch nicht haben (0.4.0 und 0.5.0)
+        for table, columns in (
+            ("shots", ("taste", "tip")),
+            ("recipes", ("stages", "profile_tip")),
+        ):
+            known = {row["name"] for row in self._db.execute(f"PRAGMA table_info({table})")}
+            for column in columns:
+                if column not in known:
+                    self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
 
     def close(self) -> None:
         self._db.close()
@@ -126,21 +170,38 @@ class Store:
 
     def recipes(self) -> list[dict]:
         rows = self._db.execute("SELECT * FROM recipes ORDER BY name COLLATE NOCASE, id")
-        return [dict(row) for row in rows]
+        return [self._recipe(row) for row in rows]
 
     def recipe(self, recipe_id: int | None) -> dict | None:
         row = self._db.execute("SELECT * FROM recipes WHERE id=?", (recipe_id,)).fetchone()
-        return dict(row) if row else None
+        return self._recipe(row) if row else None
+
+    @staticmethod
+    def _recipe(row: sqlite3.Row) -> dict:
+        recipe = dict(row)
+        recipe["stages"] = json.loads(recipe["stages"]) if recipe["stages"] else []
+        tip = recipe["profile_tip"]
+        recipe["profile_tip"] = json.loads(tip) if tip else None
+        return recipe
 
     def save_recipe(self, data: dict, recipe_id: int | None = None) -> dict | None:
         values = _clean(data, RECIPE_FIELDS)
         if (recipe_id is None or "name" in values) and not values.get("name"):
             raise Invalid("Das Rezept braucht einen Namen")
+        if "stages" in data:
+            stages = clean_stages(data["stages"])
+            before = self.recipe(recipe_id)
+            if before is None or before["stages"] != stages:  # sonst bliebe ein alter Vorschlag
+                values |= {"stages": json.dumps(stages), "profile_tip": None}
         if recipe_id is None:
             values["created_at"] = time.time()
             recipe_id = self._insert("recipes", values)
         else:
             self._update("recipes", recipe_id, values)
+        return self.recipe(recipe_id)
+
+    def save_profile_tip(self, recipe_id: int, tip: dict) -> dict | None:
+        self._update("recipes", recipe_id, {"profile_tip": json.dumps(tip)})
         return self.recipe(recipe_id)
 
     def delete_recipe(self, recipe_id: int) -> bool:
@@ -207,6 +268,15 @@ class Store:
         )
         return [self._shot(row) for row in rows]
 
+    def recent(self, recipe_id: int, limit: int = 5) -> list[dict]:
+        """Die letzten Bezüge eines Rezepts mit Messwerten, der neueste zuerst."""
+        rows = self._db.execute(
+            f"SELECT {LIST_COLUMNS}, samples FROM shots WHERE recipe_id=? AND kind='espresso' "
+            "ORDER BY started_at DESC LIMIT ?",
+            (recipe_id, limit),
+        )
+        return [self._shot(row) for row in rows]
+
     def _assignment(self, recipe_id: int | None) -> dict:
         """Rezept als Kopie am Bezug, damit spätere Änderungen alte Bezüge nicht umdeuten."""
         if recipe_id is None:
@@ -214,6 +284,7 @@ class Store:
         recipe = self.recipe(recipe_id) if isinstance(recipe_id, int) else None
         if recipe is None:
             raise Invalid("Das Rezept gibt es nicht mehr")
+        del recipe["profile_tip"]
         return {
             "recipe_id": recipe_id,
             "recipe": json.dumps(recipe),
