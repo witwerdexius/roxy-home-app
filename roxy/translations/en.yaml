@@ -7,6 +7,11 @@ configuration:
   demo:
     name: Demo
     description: Replays a recorded shot instead of connecting to the machine.
+  openrouter_schluessel:
+    name: OpenRouter API key
+    description: >-
+      For AI tips. Create one at openrouter.ai/keys, no credit needed. Leave empty if you do not
+      want tips.
   adresse:
     name: Bluetooth address
     description: Only needed if several Roxys are in range. Leave empty otherwise.

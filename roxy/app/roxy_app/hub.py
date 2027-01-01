@@ -7,6 +7,7 @@ import logging
 import time
 from collections import deque
 
+from .ai import DEFAULT_MODEL, Ai
 from .protocol import Shot, parse
 from .recorder import Recorder, Recording
 from .store import Store
@@ -30,10 +31,18 @@ class LogBuffer(logging.Handler):
 
 
 class Hub:
-    def __init__(self, store: Store, *, demo: bool = False, recorder: Recorder | None = None):
+    def __init__(
+        self,
+        store: Store,
+        *,
+        demo: bool = False,
+        recorder: Recorder | None = None,
+        ai: Ai | None = None,
+    ):
         self.store = store
         self.demo = demo
         self.recorder = recorder or Recorder()
+        self.ai = ai or Ai("")
         self.link = None  # setzt __main__
         self.status = "searching"
         self.detail: str | None = None
@@ -118,6 +127,17 @@ class Hub:
         self.store.set("active_recipe", recipe_id)
         self.broadcast(self.state())
 
+    def ai_model(self) -> str:
+        return self.store.get("ai_model", DEFAULT_MODEL)
+
+    async def tip(self, shot_id: int) -> dict | None:
+        """KI-Tipp holen und beim Bezug speichern."""
+        shot = self.store.shot(shot_id)
+        if shot is None:
+            return None
+        tip = await self.ai.tip(shot, self.store.earlier(shot), self.ai_model())
+        return self.store.save_tip(shot_id, tip)
+
     def set_released(self, released: bool) -> None:
         self.store.set("released", released)
         if self.link:
@@ -132,6 +152,7 @@ class Hub:
             "released": self.store.get("released", False),
             "live": self.live,
             "recipe": self.active_recipe(),
+            "ai": self.ai.ready,
         }
 
     def snapshot(self) -> dict:

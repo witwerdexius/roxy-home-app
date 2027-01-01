@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS shots (
     grind TEXT NOT NULL DEFAULT '',
     rating INTEGER,
     notes TEXT NOT NULL DEFAULT '',
+    taste TEXT,
+    tip TEXT,
     samples TEXT NOT NULL,
     raw TEXT NOT NULL
 );
@@ -47,8 +49,9 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
 LIST_COLUMNS = (
     "id, started_at, kind, complete, duration, weight, weight_target, max_pressure, avg_temp, "
-    "first_drip, recipe_id, recipe, dose, grind, rating, notes"
+    "first_drip, recipe_id, recipe, dose, grind, rating, notes, taste, tip"
 )
+TASTES = ("sauer", "ausgewogen", "bitter")
 
 # Feld: (kleinster, größter Wert) für Zahlen, Höchstlänge für Texte
 RECIPE_FIELDS = {
@@ -98,6 +101,10 @@ class Store:
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA foreign_keys=ON")
         self._db.executescript(SCHEMA)
+        known = {row["name"] for row in self._db.execute("PRAGMA table_info(shots)")}
+        for column in ("taste", "tip"):  # seit 0.4.0
+            if column not in known:
+                self._db.execute(f"ALTER TABLE shots ADD COLUMN {column} TEXT")
 
     def close(self) -> None:
         self._db.close()
@@ -174,6 +181,10 @@ class Store:
             if data["rating"] is not None and data["rating"] not in (1, 2, 3, 4, 5):
                 raise Invalid("rating: 1 bis 5 erwartet")
             values["rating"] = data["rating"]
+        if "taste" in data:
+            if data["taste"] is not None and data["taste"] not in TASTES:
+                raise Invalid("taste: sauer, ausgewogen oder bitter erwartet")
+            values["taste"] = data["taste"]
         if "kind" in data:
             if data["kind"] not in ("espresso", "spuelen"):
                 raise Invalid("kind: espresso oder spuelen erwartet")
@@ -182,6 +193,19 @@ class Store:
             values = {**self._assignment(data["recipe_id"]), **values}
         self._update("shots", shot_id, values)
         return self.shot(shot_id)
+
+    def save_tip(self, shot_id: int, tip: dict) -> dict | None:
+        self._update("shots", shot_id, {"tip": json.dumps(tip)})
+        return self.shot(shot_id)
+
+    def earlier(self, shot: dict, limit: int = 5) -> list[dict]:
+        """Frühere Bezüge mit demselben Rezept, der neueste zuerst."""
+        rows = self._db.execute(
+            f"SELECT {LIST_COLUMNS} FROM shots WHERE recipe_id=? AND started_at < ? "
+            "AND kind='espresso' ORDER BY started_at DESC LIMIT ?",
+            (shot["recipe_id"], shot["started_at"], limit),
+        )
+        return [self._shot(row) for row in rows]
 
     def _assignment(self, recipe_id: int | None) -> dict:
         """Rezept als Kopie am Bezug, damit spätere Änderungen alte Bezüge nicht umdeuten."""
@@ -209,6 +233,7 @@ class Store:
         shot = dict(row)
         shot["complete"] = bool(shot["complete"])
         shot["recipe"] = json.loads(shot["recipe"]) if shot["recipe"] else None
+        shot["tip"] = json.loads(shot["tip"]) if shot["tip"] else None
         if "samples" in shot:
             shot["samples"] = json.loads(shot["samples"])
         return shot

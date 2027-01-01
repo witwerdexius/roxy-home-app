@@ -26,6 +26,21 @@ Ein Rezept ist ein Notizbuch-Eintrag, an die Maschine wird nichts übertragen. N
 das Rezept, das du auf der Seite „Rezepte“ ausgewählt hast. Jeder Bezug behält eine Kopie: Änderst du
 das Rezept, bleiben alte Bezüge, wie sie waren.
 
+## KI-Tipps
+
+1. Lege auf [openrouter.ai/keys](https://openrouter.ai/keys) einen API-Schlüssel an. Guthaben brauchst
+   du nicht.
+2. Trage ihn in der Konfiguration des Add-ons ein, speichere und starte das Add-on neu.
+3. Öffne einen Bezug, tippe auf „Tipp & Details“, gib den Geschmack an und wähle „Tipp holen“.
+
+Die App schickt Messwerte, Rezept, Bewertung, Geschmack und Notizen dieses Bezugs sowie Eckdaten der
+letzten fünf Bezüge mit demselben Rezept. Anbieter kostenloser Modelle können Eingaben speichern oder
+zum Training nutzen. Die KI kann an der Maschine nichts auslösen.
+
+Zur Wahl stehen nur kostenlose Modelle, ein Tipp kostet also kein Guthaben. Mit eingeschaltetem
+direktem Zugriff kann jedes Gerät im Heimnetz Tipps holen und so das Tageskontingent verbrauchen. Der
+Schlüssel selbst ist in der App nicht zu sehen.
+
 ## Einstellungen
 
 - **Direkter Zugriff im Heimnetz:** öffnet die App auch unter `http://<Adresse des Pi>:8099`. Dort
@@ -42,6 +57,7 @@ Alle Daten bleiben auf dem Raspberry Pi und sind in den Backups von Home Assista
 
 ## Wenn etwas nicht klappt
 
+- **Kein KI-Tipp:** Die Meldung neben dem Knopf nennt den Grund. Oft hilft ein anderes Modell.
 - **„Sucht Roxy“:** Maschine aus, zu weit weg oder mit einem anderen Gerät verbunden.
 - **„Bluetooth ist nicht erreichbar“:** Prüfe, ob die Bluetooth-Integration in Home Assistant läuft.
 - **Die Verbindung bricht ab:** Unter Einstellungen → Diagnose zeigt das Protokoll, wann und warum.

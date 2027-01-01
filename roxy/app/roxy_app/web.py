@@ -8,6 +8,7 @@ from pathlib import Path
 
 from aiohttp import WSMsgType, web
 
+from .ai import ANY_FREE, AiError, check_model
 from .hub import Hub
 from .store import Invalid
 
@@ -39,6 +40,8 @@ def _access(ingress_only: bool):
             response = await handler(request)
         except Invalid as err:
             return web.json_response({"error": str(err)}, status=400)
+        except AiError as err:
+            return web.json_response({"error": str(err)}, status=502)
         if not response.prepared:
             response.headers["Content-Security-Policy"] = CSP
             response.headers["X-Content-Type-Options"] = "nosniff"
@@ -119,6 +122,26 @@ async def delete_shot(request: web.Request) -> web.Response:
     return _found(request.app[HUB].store.delete_shot(_id(request)))
 
 
+async def shot_tip(request: web.Request) -> web.Response:
+    return _found(await request.app[HUB].tip(_id(request)))
+
+
+async def get_ai(request: web.Request) -> web.Response:
+    hub = request.app[HUB]
+    model = hub.ai_model()
+    models = [{"id": ANY_FREE, "name": "Automatisch (irgendein kostenloses)"}]
+    models += await hub.ai.models()
+    if model not in (m["id"] for m in models):
+        models.append({"id": model, "name": model})
+    return web.json_response({"ready": hub.ai.ready, "model": model, "models": models})
+
+
+async def put_ai(request: web.Request) -> web.Response:
+    hub = request.app[HUB]
+    hub.store.set("ai_model", check_model((await _body(request)).get("model")))
+    return web.json_response({"model": hub.ai_model()})
+
+
 async def shot_raw(request: web.Request) -> web.Response:
     raw = request.app[HUB].store.raw(_id(request))
     if raw is None:
@@ -197,6 +220,9 @@ def create_app(hub: Hub, *, ingress_only: bool = False) -> web.Application:
             web.patch(r"/api/shots/{id:\d{1,15}}", patch_shot),
             web.delete(r"/api/shots/{id:\d{1,15}}", delete_shot),
             web.get(r"/api/shots/{id:\d{1,15}}/raw", shot_raw),
+            web.post(r"/api/shots/{id:\d{1,15}}/tip", shot_tip),
+            web.get("/api/ai", get_ai),
+            web.put("/api/ai", put_ai),
             web.get("/api/recipes", list_recipes),
             web.post("/api/recipes", create_recipe),
             web.patch(r"/api/recipes/{id:\d{1,15}}", patch_recipe),

@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.4.0
+
+- KI-Tipp zu jedem Bezug über OpenRouter: eine Änderung für den nächsten Bezug, mit Begründung.
+  Nur auf Knopfdruck und nur mit kostenlosen Modellen, das Modell ist einstellbar
+- Geschmack angeben: sauer, ausgewogen oder bitter
+
 ## 0.3.0
 
 - Läuft auch auf alten Geräten ab iOS 9, zum Beispiel dem iPad mini 1. Sie bekommen von selbst eine
