@@ -1,0 +1,4 @@
+-r roxy/requirements.txt
+pytest==9.2.0
+pytest-aiohttp==1.1.1
+ruff
