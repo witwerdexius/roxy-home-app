@@ -1,6 +1,6 @@
 # Roxy Home App
 
-App für die Espressomaschine „Roxy“: Live-Ansicht beim Bezug, Aufzeichnung und Rezepte. Sie läuft
+App für die Espressomaschine „Roxy“: Kurven live beim Bezug, Aufzeichnung und Rezepte. Sie läuft
 als Home-Assistant-Add-on auf dem Raspberry Pi und ist für iPhone und iPad gemacht.
 
 **Feste Regel:** Die App liest nur. Sie sendet keine Befehle an die Maschine und startet nie einen

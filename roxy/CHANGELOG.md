@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.2.0
+
+- Kein Live-Reiter mehr: Ein laufender Bezug öffnet sich von selbst und lässt sich nach dem Ende
+  direkt bewerten
+- Aktuelle Temperatur und Zieltemperatur stehen in der oberen Leiste
+- Die Seite eines Bezugs zeigt Kurve und Sterne auf einen Blick, der Rest steht unter „Details“
+
 ## 0.1.3
 
 - Live-Ansicht passt ohne Scrollen auf den Bildschirm, Buttons nebeneinander
