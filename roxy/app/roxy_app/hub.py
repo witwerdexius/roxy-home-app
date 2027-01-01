@@ -138,7 +138,15 @@ class Hub:
         """Alles, was eine neu geöffnete Seite braucht."""
         rec = self.recorder.current
         if rec:
-            shot = {"id": rec.id, "running": rec.running, "samples": rec.samples}
+            shot = {
+                "id": rec.id,
+                "running": rec.running,
+                "samples": rec.samples,
+                "started_at": rec.started_at,
+                "duration": rec.duration,
+                "weight": rec.weight,
+                "weight_target": rec.weight_target,
+            }
         else:
             last = self.store.shots(limit=1, flushes=True)
             shot = self.store.shot(last[0]["id"]) if last else None

@@ -198,16 +198,21 @@ const releaseButton = (released, label, props) =>
 
 function liveView() {
   const notice = h("div");
-  const below = h("div");
+  const below = h("div", { className: "below" });
   const resting = () => {
     const { live, shot, recipe } = state;
     const time = (shot?.recipe ?? recipe)?.duration;
     const sample = live.t !== undefined || live.temp !== undefined
       ? [live.t, live.pressure, live.pressure_target, live.flow, live.flow_target, live.temp, live.temp_target, live.weight]
       : null;
-    return { sample, weight: live.weight_target, time };
+    if (sample && live.t === undefined && shot?.duration) { // in Ruhe: Ergebnis des letzten Bezugs
+      sample[F.w] = shot.weight;
+      sample[F.t] = shot.duration;
+    }
+    return { sample, weight: live.weight_target ?? (shot?.weight_target || null), time };
   };
   const p = plot(resting);
+  main.classList.add("fit");
   main.replaceChildren(h("div", { className: "live" }, notice, p.parts), below);
 
   let shown;
@@ -226,12 +231,12 @@ function liveView() {
     if (key === footer) return;
     footer = key;
     const caption = !shot ? "Noch kein Bezug aufgezeichnet. Starte ihn wie gewohnt an der Maschine, die Kurve erscheint von selbst."
-      : shot.running ? "Bezug läuft." : shot.started_at ? `Letzter Bezug: ${when(shot.started_at)}, ${num(shot.duration)} s, ${num(shot.weight)} g.` : "";
+      : shot.running ? "Bezug läuft." : shot.started_at ? `Letzter Bezug: ${when(shot.started_at)}.` : "";
     below.replaceChildren(
       h("p", { className: "muted" }, caption, state.recipe ? ` Rezept: ${state.recipe.name}.` : ""),
-      h("div", { className: "row" },
-        shot?.id && !shot.running ? h("a", { className: "button main", href: `#bezug/${shot.id}` }, "Bewerten und zuordnen") : null,
-        state.status === "connected" && !shot?.running ? releaseButton(true, "Für die Roxy-App freigeben") : null));
+      h("div", { className: "pair" },
+        shot?.id && !shot.running ? h("a", { className: "button main", href: `#bezug/${shot.id}` }, "Bewerten") : null,
+        state.status === "connected" && !shot?.running ? releaseButton(true, "Verbindung freigeben") : null));
   };
   onState();
   onShot();
@@ -532,6 +537,7 @@ async function render() {
     if (a.hash === `#${tab}`) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   }
+  main.classList.remove("fit");
   main.replaceChildren();
   main.scrollTop = 0;
   try {
