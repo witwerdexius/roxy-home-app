@@ -1,0 +1,29 @@
+name: Roxy Home App
+version: "0.1.0"
+slug: roxy
+description: Live-Ansicht, Aufzeichnung und Rezepte für die Espressomaschine Roxy (nur lesend)
+url: https://github.com/witwerdexius/roxy-home-app
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+host_dbus: true # Bluetooth des Raspberry Pi
+ingress: true
+ingress_port: 8099
+ingress_stream: true
+panel_title: Roxy
+panel_icon: mdi:coffee
+panel_admin: false
+ports:
+  8099/tcp: 8099
+ports_description:
+  8099/tcp: Direkter Zugriff im Heimnetz (nur mit eingeschaltetem „direktzugriff“)
+options:
+  direktzugriff: false
+  demo: false
+schema:
+  direktzugriff: bool
+  demo: bool
+  adresse: match(^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$)?

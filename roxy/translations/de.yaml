@@ -1,0 +1,12 @@
+configuration:
+  direktzugriff:
+    name: Direkter Zugriff im Heimnetz
+    description: >-
+      Öffnet die App zusätzlich unter http://<Adresse des Pi>:8099, ohne Anmeldung für alle
+      Geräte im Heimnetz. Ausgeschaltet ist sie nur über Home Assistant erreichbar.
+  demo:
+    name: Demo
+    description: Spielt einen aufgezeichneten Bezug ab, statt sich mit der Maschine zu verbinden.
+  adresse:
+    name: Bluetooth-Adresse
+    description: Nur nötig, wenn mehrere Roxys in Reichweite sind. Sonst leer lassen.

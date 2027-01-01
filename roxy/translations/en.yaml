@@ -1,0 +1,12 @@
+configuration:
+  direktzugriff:
+    name: Direct access in the home network
+    description: >-
+      Also serves the app at http://<address of the Pi>:8099, without login, to every device in
+      the home network. When off, it is only reachable through Home Assistant.
+  demo:
+    name: Demo
+    description: Replays a recorded shot instead of connecting to the machine.
+  adresse:
+    name: Bluetooth address
+    description: Only needed if several Roxys are in range. Leave empty otherwise.
