@@ -40,7 +40,10 @@ export class Chart {
   set(samples, minSpan) {
     this.samples = samples;
     this.minSpan = minSpan;
-    this.clear();
+    // Neue Werte dürfen die Stelle unter dem Finger nicht wegnehmen, nur ein neuer Bezug.
+    if (this.cursor) this.cursor = samples.find((s) => s[F.t] === this.cursor[F.t]) ?? null;
+    this.onCursor?.(this.cursor);
+    this.draw();
   }
 
   clear() {

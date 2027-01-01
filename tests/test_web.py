@@ -102,6 +102,13 @@ async def test_bad_shot_changes(hub, client):
     assert hub.store.shot(shot_id)["weight"] == 36
 
 
+async def test_reopened_page_shows_last_shot_without_coffee(hub, client):
+    shot_id = hub.store.save_shot(SUMMARY | {"kind": "spuelen"}, SAMPLES, ["x"], None)
+    ws = await client.ws_connect("/api/ws")
+    assert (await ws.receive_json())["shot"]["id"] == shot_id
+    await ws.close()
+
+
 async def test_release_is_remembered(hub, client):
     await client.put("/api/link", json={"released": True})
     assert hub.store.get("released") is True
