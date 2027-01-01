@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.2
+
+- Ein neuer Bezug öffnet sich auch dann von selbst, wenn noch der vorige angezeigt wird. Nur bei
+  nicht gespeicherten Eingaben bleibt die Seite stehen, oben steht dann „Bezug läuft“
+- Der Punkt neben „Verbunden“ ist auch auf alten Geräten (iOS 9) farbig
+
 ## 0.5.1
 
 - Findet die App nach dem Verbinden keine Messwerte („Characteristic … was not found“), verwirft sie

@@ -153,9 +153,11 @@ function receive(message) {
   changed();
 }
 
-/** Ein neuer Bezug öffnet sich von selbst, aber nur aus der Liste: Eingaben gehen nicht verloren. */
+/** Ein neuer Bezug öffnet sich von selbst, aus der Liste und aus einem alten Bezug ohne offene Eingaben. */
 function openRunning() {
-  if (["", "#live", "#bezuege"].includes(location.hash)) location.hash = RUNNING;
+  const { hash } = location;
+  if (hash === RUNNING || view?.unsaved?.()) return;
+  if (["", "#live", "#bezuege"].includes(hash) || hash.startsWith("#bezug/")) location.hash = RUNNING;
 }
 
 const STATUS = {
@@ -168,13 +170,17 @@ const STATUS = {
   error: ["Fehler", "#ff6b5e"],
 };
 
+// Der Punkt ist ein eigenes Element: Altes Safari färbt ihn über eine CSS-Variable nicht um.
+const statusDot = h("i"), statusText = h("span");
+document.getElementById("status").append(statusDot, statusText);
+
 function changed() {
   const [text, color] = STATUS[state.status] ?? [state.status, "#888"];
   const el = document.getElementById("status");
   const running = state.shot?.running && location.hash !== RUNNING;
   const label = running ? "Bezug läuft ›" : state.demo ? `Demo: ${text}` : text;
-  if (el.textContent !== label) el.textContent = label;
-  el.style.setProperty("--dot", color);
+  if (statusText.textContent !== label) statusText.textContent = label;
+  statusDot.style.backgroundColor = color;
   el.href = running ? RUNNING : "#einstellungen";
   const { temp, temp_target: target } = state.live;
   document.getElementById("temp").textContent = temp === undefined ? "" : `${num(temp)} / ${num(target, 0)} °C`;
@@ -382,6 +388,8 @@ async function shotView(current, id) {
     { key: "grind", label: "Mahlgrad" },
     { key: "notes", label: "Notiz", area: true },
   ], shot);
+  let typed = false;
+  own.el.addEventListener("input", () => { typed = true; });
   const recipe = h("select", { onchange: () => attempt(async () => {
     await save({ recipe_id: recipe.value ? Number(recipe.value) : null });
     own.fill({ dose: shot.dose, grind: shot.grind });
@@ -406,6 +414,7 @@ async function shotView(current, id) {
     h("div", { style: "height:12px" }), own.el,
     h("div", { className: "row" }, action("Speichern", async (button) => {
       await save(own.read());
+      typed = false;
       button.textContent = "Gespeichert";
       setTimeout(() => { button.textContent = "Speichern"; }, 1500);
     }, { className: "main" })),
@@ -428,6 +437,7 @@ async function shotView(current, id) {
     h("div", { className: "first" }, p.parts, h("div", { className: "foot" }, rating, details), problem), more);
   return {
     onState: tip.onState,
+    unsaved: () => typed,
     // Direkt nach dem Bezug kommen noch Nachlauf und Endgewicht.
     onShot: () => {
       if (state.shot?.id !== shot.id) return;
