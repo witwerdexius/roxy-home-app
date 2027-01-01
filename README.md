@@ -23,6 +23,13 @@ ruff check && pytest
 cd roxy/app && ROXY_DEMO=1 python -m roxy_app   # http://localhost:8099, ohne Maschine
 ```
 
+Alte Browser (ab iOS 9) bekommen `static/legacy.js` und `static/legacy.css`. Nach jeder Änderung an
+`app.js` oder `chart.js` neu erzeugen und mit einchecken:
+
+```sh
+cd legacy && npm ci && npm run build
+```
+
 Die App braucht kein Home Assistant: Ohne `options.json` im Datenordner gelten die Umgebungsvariablen
 `ROXY_DATA`, `ROXY_PORT`, `ROXY_ADDRESS` und `ROXY_DEMO`.
 

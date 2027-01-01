@@ -1,0 +1,45 @@
+/* Ergänzt style.css für altes Safari ohne Grid, gap, inset, env(), max() und clamp(). */
+:root { --safe-top: 0px; --safe-bottom: 0px; }
+body { display: block; }
+header { top: 0; left: 0; right: 0; height: 46px; padding: 0 16px; }
+#temp { margin-right: 14px; }
+#status::before { margin-right: 8px; }
+/* Feste Kanten statt Grid: So kennt Safari 9 die Höhe, aus der sich die Kurve ergibt. */
+main { position: absolute; top: 46px; right: 0; bottom: 50px; left: 0; padding: 12px 12px 24px; }
+main.fit { display: block; padding-bottom: 12px; }
+.fit .first { height: 100%; }
+#tabs { position: absolute; right: 0; bottom: 0; left: 0; height: 50px; padding: 0; }
+#tabs a { display: block; min-height: 0; height: 50px; line-height: 48px; text-align: center; }
+
+.tiles { display: flex; flex-wrap: wrap; margin: 0 -3px; }
+.tile, .tile:nth-child(n + 4) { flex: 1 1 30%; margin: 0 3px 6px; }
+.tile:nth-child(n + 4) { flex-basis: 45%; }
+.tile b { margin-right: 6px; }
+.chart { height: 300px; margin-top: 4px; }
+.chart canvas { top: 0; left: 0; }
+.legend span { margin: 2px 7px; }
+
+.list a { display: flex; flex-wrap: wrap; }
+.list a > * { flex: 1 1 60%; }
+.list a > .end { flex: 1 1 40%; }
+button, .button { display: inline-block; text-align: center; line-height: 28px; }
+.stars { white-space: nowrap; }
+.stars button { line-height: 44px; }
+.row > * { margin: 0 10px 10px 0; }
+.fields { display: flex; flex-wrap: wrap; margin: 0 -6px; }
+.fields > * { flex: 1 1 40%; margin: 0 6px 12px; }
+.fields > .wide { flex-basis: 90%; }
+.facts { display: flex; flex-wrap: wrap; }
+.facts div { flex: 1 1 30%; margin: 0 6px 6px 0; }
+.check input { margin-right: 12px; }
+button:focus, a:focus { outline: none; }
+
+@media (min-width: 640px) {
+  .tiles { flex-wrap: nowrap; }
+  .tile, .tile:nth-child(n + 4) { flex: 1 1 0%; }
+  .tile span { margin-right: 6px; }
+  .tile b { font-size: 20px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  header { position: fixed; }
+}
