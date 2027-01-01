@@ -10,6 +10,13 @@ const state = { status: "offline", live: {}, recipe: null, shot: null, loaded: f
 let view = null; // { onState?, onShot?, onSaved?, destroy? } der offenen Seite
 let renders = 0;
 
+// iOS zieht sonst die ganze Seite samt Leisten mit, auch wenn es nichts zu scrollen gibt.
+document.addEventListener("touchmove", (event) => {
+  if (event.touches.length > 1 || event.target.closest("pre, .scroll, textarea")) return;
+  const scrolls = main.contains(event.target) && main.scrollHeight > main.clientHeight;
+  if (!scrolls && event.cancelable) event.preventDefault();
+}, { passive: false });
+
 // Hilfen
 
 function h(tag, props = {}, ...children) {

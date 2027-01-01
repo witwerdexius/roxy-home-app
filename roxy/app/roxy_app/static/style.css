@@ -6,7 +6,7 @@
 }
 .embedded { --safe-top: 0px; --safe-bottom: 0px; }
 * { box-sizing: border-box; }
-html, body { height: 100%; margin: 0; }
+html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
 body {
   display: grid; grid-template-rows: calc(var(--bar-height) + var(--safe-top)) minmax(0, 1fr) auto;
   background: var(--bg); color: var(--text);
@@ -27,7 +27,7 @@ h2 { font-size: 17px; margin: 24px 0 8px; }
 #status { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--muted); font-size: 15px; text-decoration: none; }
 #status::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--dot, #888); }
 main {
-  overflow-y: auto; -webkit-overflow-scrolling: touch;
+  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
   padding: 12px calc(12px + env(safe-area-inset-right)) 24px calc(12px + env(safe-area-inset-left));
 }
 main { grid-row: 2; }
