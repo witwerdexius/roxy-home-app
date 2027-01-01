@@ -1,7 +1,7 @@
 import asyncio
 
 import pytest
-from bleak.exc import BleakError
+from bleak.exc import BleakCharacteristicNotFoundError, BleakError
 from roxy_app import link as module
 from roxy_app.link import BluetoothLink
 from roxy_app.protocol import SHOT_UUID, TEMP_UUID
@@ -18,8 +18,12 @@ class Client:
         self.notify = {}
         self.disconnected = False
         self.is_connected = True
+        self.services = []
+        self.outdated = False
 
     async def start_notify(self, uuid, callback):
+        if self.outdated:
+            raise BleakCharacteristicNotFoundError(uuid)
         self.notify[uuid] = callback
 
     async def disconnect(self):
@@ -32,6 +36,7 @@ class Radio:
     def __init__(self):
         self.clients, self.closed, self.found, self.fail = [], [], Device(), None
         self.failed_attempts = 0
+        self.outdated, self.forgotten = False, []
 
     async def find(self, _filter, timeout):
         await asyncio.sleep(0.01)
@@ -45,10 +50,17 @@ class Radio:
         for _ in range(self.failed_attempts):
             disconnected_callback(None)
         self.clients.append(Client(disconnected_callback))
+        self.clients[-1].outdated = self.outdated
         return self.clients[-1]
 
     async def close(self, address):
         self.closed.append(address)
+
+    async def forget(self, address):
+        assert self.clients[-1].disconnected  # erst trennen, dann vergessen
+        self.forgotten.append(address)
+        self.outdated = False
+        return True
 
 
 @pytest.fixture
@@ -57,6 +69,7 @@ def radio(monkeypatch):
     monkeypatch.setattr(module.BleakScanner, "find_device_by_filter", radio.find)
     monkeypatch.setattr(module, "establish_connection", radio.establish)
     monkeypatch.setattr(module, "close_stale_connections_by_address", radio.close)
+    monkeypatch.setattr(module, "clear_cache", radio.forget)
     monkeypatch.setattr(module, "RETRY_S", 0.01)
     return radio
 
@@ -168,3 +181,20 @@ async def test_starts_released(radio, start):
     _, seen = start(released=True)
     await until(lambda: seen["status"] == ["released"])
     assert not radio.clients
+
+
+async def test_outdated_service_list_is_dropped(radio, start):
+    """Fehlt der Messwert-Kanal, wird die gemerkte Liste verworfen und neu eingelesen."""
+    radio.outdated = True
+    _, seen = start()
+    await until(lambda: "connected" in seen["status"])
+    assert radio.forgotten == [Device.address]
+    assert len(radio.clients) == 2
+    assert seen["status"].count("error") == 1
+
+
+async def test_other_errors_keep_the_service_list(radio, start):
+    radio.fail = BleakError("nein")
+    _, seen = start()
+    await until(lambda: "error" in seen["status"])
+    assert not radio.forgotten
