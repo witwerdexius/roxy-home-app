@@ -177,6 +177,10 @@ async def raw(request: web.Request) -> web.Response:
     return web.Response(text="\n".join(lines))
 
 
+async def log(request: web.Request) -> web.Response:
+    return web.Response(text="\n".join(request.app[HUB].log.lines))
+
+
 def create_app(hub: Hub, *, ingress_only: bool = False) -> web.Application:
     app = web.Application(middlewares=[_access(ingress_only)], client_max_size=64 * 1024)
     app[HUB] = hub
@@ -185,6 +189,7 @@ def create_app(hub: Hub, *, ingress_only: bool = False) -> web.Application:
             web.get("/", index),
             web.get("/api/ws", websocket),
             web.get("/api/raw", raw),
+            web.get("/api/log", log),
             web.put("/api/link", put_link),
             web.put("/api/active-recipe", put_active_recipe),
             web.get("/api/shots", list_shots),

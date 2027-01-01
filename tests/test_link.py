@@ -17,6 +17,7 @@ class Client:
         self.gone = gone
         self.notify = {}
         self.disconnected = False
+        self.is_connected = True
 
     async def start_notify(self, uuid, callback):
         self.notify[uuid] = callback
@@ -30,6 +31,7 @@ class Radio:
 
     def __init__(self):
         self.clients, self.closed, self.found, self.fail = [], [], Device(), None
+        self.failed_attempts = 0
 
     async def find(self, _filter, timeout):
         await asyncio.sleep(0.01)
@@ -40,6 +42,8 @@ class Radio:
     async def establish(self, _cls, _device, _name, disconnected_callback, max_attempts):
         if self.fail:
             raise self.fail
+        for _ in range(self.failed_attempts):
+            disconnected_callback(None)
         self.clients.append(Client(disconnected_callback))
         return self.clients[-1]
 
@@ -110,6 +114,35 @@ async def test_reconnects_after_loss(radio, start):
     radio.clients[0].gone(None)
     await until(lambda: len(radio.clients) == 2)
     assert radio.clients[0].disconnected
+
+
+async def test_failed_attempt_before_success_does_not_end_the_connection(radio, start):
+    """establish_connection meldet auch das Ende gescheiterter Versuche."""
+    radio.failed_attempts = 1
+    _, seen = start()
+    await until(lambda: "connected" in seen["status"])
+    await asyncio.sleep(0.05)
+    assert len(radio.clients) == 1
+    assert not radio.clients[0].disconnected
+
+
+async def test_silence_is_shown_but_keeps_the_connection(radio, start, monkeypatch):
+    monkeypatch.setattr(module, "SILENCE_S", 0.01)
+    monkeypatch.setattr(module, "POLL_S", 0.01)
+    _, seen = start()
+    await until(lambda: seen["status"][-1:] == ["silent"])
+    radio.clients[0].notify[TEMP_UUID](None, bytearray(b"TEMP:1;2;3;4;0"))
+    monkeypatch.setattr(module, "SILENCE_S", 10)
+    await until(lambda: seen["status"][-1] == "connected")
+    assert len(radio.clients) == 1
+
+
+async def test_notices_loss_without_a_callback(radio, start, monkeypatch):
+    monkeypatch.setattr(module, "POLL_S", 0.01)
+    start()
+    await until(lambda: radio.clients)
+    radio.clients[0].is_connected = False
+    await until(lambda: len(radio.clients) == 2)
 
 
 async def test_failed_connection_is_cleaned_up_and_retried(radio, start):

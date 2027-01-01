@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 
 import pytest
 from roxy_app.__main__ import settings
@@ -104,6 +105,14 @@ async def test_bad_shot_changes(hub, client):
 async def test_release_is_remembered(hub, client):
     await client.put("/api/link", json={"released": True})
     assert hub.store.get("released") is True
+
+
+async def test_log_is_visible(hub, client):
+    logger = logging.getLogger("roxy_app.test")
+    logger.addHandler(hub.log)
+    logger.warning("Funkstille")
+    logger.removeHandler(hub.log)
+    assert "Funkstille" in await (await client.get("/api/log")).text()
 
 
 async def test_foreign_sites_cannot_write(client):

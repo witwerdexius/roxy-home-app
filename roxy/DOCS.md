@@ -37,5 +37,6 @@ Alle Daten bleiben auf dem Raspberry Pi und sind in den Backups von Home Assista
 
 - **„Sucht Roxy“:** Maschine aus, zu weit weg oder mit einem anderen Gerät verbunden.
 - **„Bluetooth ist nicht erreichbar“:** Prüfe, ob die Bluetooth-Integration in Home Assistant läuft.
+- **Die Verbindung bricht ab:** Unter Einstellungen → Diagnose zeigt das Protokoll, wann und warum.
 - **Werte stimmen nicht:** Unter Einstellungen → Diagnose stehen die Nachrichten der Maschine im
   Original.

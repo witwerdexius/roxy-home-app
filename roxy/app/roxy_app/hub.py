@@ -14,6 +14,19 @@ from .store import Store
 _LOG = logging.getLogger(__name__)
 
 RAW_LINES = 300
+LOG_LINES = 200
+
+
+class LogBuffer(logging.Handler):
+    """Die letzten Zeilen des Protokolls, damit sie sich am iPhone ansehen lassen."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.INFO)
+        self.lines: deque[str] = deque(maxlen=LOG_LINES)
+        self.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.lines.append(self.format(record))
 
 
 class Hub:
@@ -26,6 +39,7 @@ class Hub:
         self.detail: str | None = None
         self.live: dict = {}
         self.raw: deque[tuple[float, str]] = deque(maxlen=RAW_LINES)
+        self.log = LogBuffer()
         self.clients: set[asyncio.Queue] = set()
 
     # Von der Maschine
