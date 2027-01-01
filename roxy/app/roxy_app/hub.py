@@ -10,7 +10,7 @@ from collections import deque
 from .ai import DEFAULT_MODEL, Ai
 from .protocol import Shot, parse
 from .recorder import Recorder, Recording
-from .store import Store
+from .store import Invalid, Store
 
 _LOG = logging.getLogger(__name__)
 
@@ -137,6 +137,17 @@ class Hub:
             return None
         tip = await self.ai.tip(shot, self.store.earlier(shot), self.ai_model())
         return self.store.save_tip(shot_id, tip)
+
+    async def profile_tip(self, recipe_id: int) -> dict | None:
+        """Vorschlag holen und beim Rezept speichern. An die Maschine geht nichts."""
+        recipe = self.store.recipe(recipe_id)
+        if recipe is None:
+            return None
+        tip = await self.ai.profile(recipe, self.store.recent(recipe_id), self.ai_model())
+        now = self.store.recipe(recipe_id)
+        if now and now["stages"] != recipe["stages"]:
+            raise Invalid("Das Profil hat sich inzwischen geändert. Hole den Vorschlag nochmal.")
+        return self.store.save_profile_tip(recipe_id, tip)
 
     def set_released(self, released: bool) -> None:
         self.store.set("released", released)

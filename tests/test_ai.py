@@ -156,7 +156,78 @@ def test_old_database_gets_new_columns(tmp_path):
     db = sqlite3.connect(path)
     db.execute("ALTER TABLE shots DROP COLUMN taste")
     db.execute("ALTER TABLE shots DROP COLUMN tip")
+    db.execute("ALTER TABLE recipes DROP COLUMN stages")
+    db.execute("ALTER TABLE recipes DROP COLUMN profile_tip")
     db.close()
     store = Store(path)
     assert store.update_shot(shot, {"taste": "bitter"})["taste"] == "bitter"
+    assert store.save_recipe({"name": "x", "stages": STAGES})["stages"] == STAGES
     store.close()
+
+
+STAGES = [
+    {"mode": "flow", "temp": 92, "start": 4.5, "end": 4.5, "time": 25, "advance": 4},
+    {"mode": "druck", "temp": 92, "start": 4, "end": 4, "time": 4, "advance": None},
+    {"mode": "flow", "temp": 92, "start": 2.3, "end": 2.3, "time": None, "advance": None},
+]
+
+
+def profile_answer(**last):
+    """STAGES in der Form, in der das Modell antwortet, mit geänderter letzter Stufe."""
+    names = {"mode": "art", "temp": "temp", "start": "von", "end": "bis", "time": "zeit",
+             "advance": "weiter"}  # fmt: skip
+    stages = [*STAGES[:-1], STAGES[-1] | last]
+    stages = [{names[key]: value for key, value in s.items()} for s in stages]
+    return json.dumps({"stufen": stages, "tipp": "Weniger Flow.", "warum": "Zu schnell."})
+
+
+async def test_profile_proposal(setup, openrouter):
+    hub, client = setup
+    _, replies, requests = openrouter
+    data = {"name": "Riva", "dose": 18, "stages": STAGES}
+    recipe = await (await client.post("/api/recipes", json=data)).json()
+    assert recipe["stages"] == STAGES
+    url = f"/api/recipes/{recipe['id']}"
+    for start in (900.0, 1000.0):
+        response = await client.post(f"{url}/profile-tip", json={})
+        assert response.status == 400 and "mindestens 2" in (await response.json())["error"]
+        hub.store.update_shot(add(hub, started_at=start), {"recipe_id": recipe["id"]})
+
+    replies += [(200, completion(text)) for text in (profile_answer(end=1.8), "kein JSON")]
+    tip = (await (await client.post(f"{url}/profile-tip", json={})).json())["profile_tip"]
+    assert tip["stages"] == [*STAGES[:-1], STAGES[-1] | {"end": 1.8}]
+    sent = requests[0][1]["messages"][1]["content"]
+    for part in ("Flow 4.5 ml/s, 92 °C, 25 s, Weiterschaltdruck 4 bar", "bis zum Zielgewicht",
+                 "Bezug 2:", "Gefahrene Stufen"):  # fmt: skip
+        assert part in sent
+    assert "anderes Profil" not in sent
+    assert (await client.post(f"{url}/profile-tip", json={})).status == 502
+
+    # Speichern ohne Änderung behält den Vorschlag, Übernehmen räumt ihn weg.
+    same = await (await client.patch(url, json={"name": "Riva", "stages": STAGES})).json()
+    assert same["profile_tip"] == tip
+    taken = await (await client.patch(url, json={"stages": tip["stages"]})).json()
+    assert (taken["stages"], taken["profile_tip"]) == (tip["stages"], None)
+    replies.append((200, completion(profile_answer())))
+    await client.post(f"{url}/profile-tip", json={})
+    assert "Damals anderes Profil" in requests[-1][1]["messages"][1]["content"]
+
+
+@pytest.mark.parametrize(
+    "change", [{"mode": "x"}, {"temp": None}, {"start": 99}, {"time": None}, {"advance": "4"}]
+)
+async def test_bad_stages_are_refused(setup, change):
+    _, client = setup
+    stages = [STAGES[0] | change, STAGES[2]]
+    response = await client.post("/api/recipes", json={"name": "x", "stages": stages})
+    assert response.status == 400 and "Stufe 1" in (await response.json())["error"]
+    assert (await client.post("/api/recipes", json={"name": "x", "stages": 5})).status == 400
+
+
+async def test_profile_needs_stages(setup):
+    hub, client = setup
+    recipe = hub.store.save_recipe({"name": "x"})
+    assert recipe["stages"] == []
+    response = await client.post(f"/api/recipes/{recipe['id']}/profile-tip", json={})
+    assert "Stufen" in (await response.json())["error"]
+    assert (await client.post("/api/recipes/99/profile-tip", json={})).status == 404

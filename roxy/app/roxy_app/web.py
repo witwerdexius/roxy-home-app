@@ -164,6 +164,10 @@ async def patch_recipe(request: web.Request) -> web.Response:
     return _found(recipe)
 
 
+async def profile_tip(request: web.Request) -> web.Response:
+    return _found(await request.app[HUB].profile_tip(_id(request)))
+
+
 async def delete_recipe(request: web.Request) -> web.Response:
     hub = request.app[HUB]
     deleted = hub.store.delete_recipe(_id(request))
@@ -226,6 +230,7 @@ def create_app(hub: Hub, *, ingress_only: bool = False) -> web.Application:
             web.get("/api/recipes", list_recipes),
             web.post("/api/recipes", create_recipe),
             web.patch(r"/api/recipes/{id:\d{1,15}}", patch_recipe),
+            web.post(r"/api/recipes/{id:\d{1,15}}/profile-tip", profile_tip),
             web.delete(r"/api/recipes/{id:\d{1,15}}", delete_recipe),
             web.static("/static", STATIC),
         ]

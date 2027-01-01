@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.5.0
+
+- Profil-Stufen beim Rezept eintragen, aufgebaut wie in der Roxy-App
+- „Profil verbessern“: Die KI vergleicht die letzten Bezüge mit dem Rezept und schlägt geänderte
+  Stufen vor. Einstellen musst du sie selbst in der Roxy-App
+
 ## 0.4.1
 
 - Die Seite lässt sich am iPhone nicht mehr samt Leisten verschieben

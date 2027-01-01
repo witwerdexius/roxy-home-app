@@ -33,6 +33,11 @@ das Rezept, bleiben alte Bezüge, wie sie waren.
 2. Trage ihn in der Konfiguration des Add-ons ein, speichere und starte das Add-on neu.
 3. Öffne einen Bezug, tippe auf „Tipp & Details“, gib den Geschmack an und wähle „Tipp holen“.
 
+**Profil verbessern:** Trage beim Rezept die Profil-Stufen aus der Roxy-App ein. Ab zwei Bezügen mit
+Kaffee und diesem Rezept schlägt die KI geänderte Stufen vor. Die App schreibt nichts an die Maschine:
+Stell die Werte in der Roxy-App ein und tippe danach auf „Ins Rezept übernehmen“. Spätere Vorschläge
+können dann altes und neues Profil vergleichen.
+
 Die App schickt Messwerte, Rezept, Bewertung, Geschmack und Notizen dieses Bezugs sowie Eckdaten der
 letzten fünf Bezüge mit demselben Rezept. Anbieter kostenloser Modelle können Eingaben speichern oder
 zum Training nutzen. Die KI kann an der Maschine nichts auslösen.
