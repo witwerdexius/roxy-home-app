@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import json
 import logging
 import re
 import sqlite3
@@ -50,8 +51,8 @@ def clean_host(value: str) -> str:
     return re.sub(r"^https?://", "", value.strip()).split("/")[0]
 
 
-def parse_grinds(raw: bytes) -> list[dict]:
-    """Erfolgreiche Mahlungen, die neueste zuerst: id, at (Unixzeit), um, g."""
+def _query(raw: bytes, sql: str, *values) -> list[tuple]:
+    """Die Datenbank im Arbeitsspeicher befragen."""
     if len(raw) < 100 or not raw.startswith(MAGIC):
         raise GrinderError("Die Mühle hat keine lesbare Datenbank geliefert.")
     data = bytearray(raw)
@@ -60,11 +61,7 @@ def parse_grinds(raw: bytes) -> list[dict]:
     db = sqlite3.connect(":memory:")
     try:
         db.deserialize(bytes(data))
-        rows = db.execute(
-            "SELECT grind_id, grind_date_time, grind_ddd, grind_weight FROM grind_log "
-            "WHERE grind_successfull ORDER BY grind_id DESC LIMIT ?",
-            (MAX_GRINDS,),
-        ).fetchall()
+        return db.execute(sql, values).fetchall()
     except sqlite3.Error as err:
         _LOG.warning("Datenbank der Mühle nicht lesbar: %s", err)
         raise GrinderError(
@@ -72,6 +69,47 @@ def parse_grinds(raw: bytes) -> list[dict]:
         ) from None
     finally:
         db.close()
+
+
+def parse_setting(raw: bytes) -> dict:
+    """Letzte Mahlung und worauf ihr Rezeptplatz jetzt steht.
+
+    grind: Nummer der Mahlung, gbs: mit Grind-by-Sync, um: eingestellter Mahlgrad, seconds und
+    weight: Ziele des Rezepts.
+    """
+    rows = _query(
+        raw,
+        "SELECT g.grind_id, g.recipe_gbs_enabled, d.recipe_brew_time, d.recipe_brew_weight, "
+        "d.recipe_coarseness, e.recipe_gbs_data FROM grind_log g "
+        "LEFT JOIN recipe_entries e ON e.recipe_index = g.recipe_index "
+        "LEFT JOIN recipe_data d ON d.recipe_data_id = e.recipe_data_id "
+        "WHERE g.grind_successfull AND g.grind_weight >= ? ORDER BY g.grind_id DESC LIMIT 1",
+        MIN_DOSE_G * 1000,
+    )
+    if not rows:
+        raise GrinderError("In der Mühle steht noch keine Mahlung.")
+    grind_id, gbs, duration, weight, um, state = rows[0]
+    try:  # Grind-by-Sync führt den Mahlgrad getrennt vom Rezept, in Zehntel-µm
+        um = json.loads(state)["coursenessDeciMym"] / 10
+    except (KeyError, TypeError, ValueError):
+        pass
+    return {
+        "grind": grind_id,
+        "gbs": bool(gbs),
+        "um": um,
+        "seconds": duration / 1000 if duration else None,
+        "weight": weight / 1000 if weight else None,
+    }
+
+
+def parse_grinds(raw: bytes) -> list[dict]:
+    """Erfolgreiche Mahlungen, die neueste zuerst: id, at (Unixzeit), um, g."""
+    rows = _query(
+        raw,
+        "SELECT grind_id, grind_date_time, grind_ddd, grind_weight FROM grind_log "
+        "WHERE grind_successfull ORDER BY grind_id DESC LIMIT ?",
+        MAX_GRINDS,
+    )
     grinds = []
     for grind_id, when, distance, weight in rows:
         try:
@@ -108,7 +146,7 @@ class Grinder:
         load_pin: Callable[[], str | None] = lambda: None,
         save_pin: Callable[[str | None], None] = lambda _pin: None,
     ) -> None:
-        self._host = clean_host(host)
+        self.host = clean_host(host)
         self._password = password
         self._load_pin = load_pin
         self._save_pin = save_pin
@@ -119,7 +157,7 @@ class Grinder:
 
     @property
     def ready(self) -> bool:
-        return bool(self._host)
+        return bool(self.host)
 
     def state(self) -> dict:
         return {
@@ -133,13 +171,21 @@ class Grinder:
         self._save_pin(None)
 
     async def grinds(self) -> list[dict]:
+        found = await self._read(parse_grinds)
+        self.last = found[0] if found else None
+        return found
+
+    async def setting(self) -> dict:
+        return await self._read(parse_setting)
+
+    async def _read(self, parse: Callable):
         if not self.ready:
             raise GrinderError("Es ist keine Mühle eingerichtet.")
         async with self._busy:
             self.error, self.untrusted = None, False
             try:
                 async with asyncio.timeout(TIMEOUT_S):
-                    found = parse_grinds(await self._download())
+                    return parse(await self._download())
             except GrinderError as err:
                 self.error, self.untrusted = str(err), isinstance(err, CertificateChanged)
                 raise
@@ -150,15 +196,13 @@ class Grinder:
                     "die Adresse?"
                 )
                 raise GrinderError(self.error) from None
-            self.last = found[0] if found else None
-            return found
 
     async def _fingerprint(self) -> str:
         """Die Mühle hat ein selbst ausgestelltes Zertifikat. Wir merken uns das erste."""
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
-        host, _, port = self._host.partition(":")
+        host, _, port = self.host.partition(":")
         _, writer = await asyncio.open_connection(host, int(port or 443), ssl=context)
         try:
             der = writer.get_extra_info("ssl_object").getpeercert(binary_form=True)
@@ -201,7 +245,7 @@ class Grinder:
 
     async def _request(self, session, method: str, path: str, **kwargs) -> tuple[int, bytes]:
         async with session.request(
-            method, f"https://{self._host}{path}", allow_redirects=False, **kwargs
+            method, f"https://{self.host}{path}", allow_redirects=False, **kwargs
         ) as response:
             body = bytearray()
             async for chunk in response.content.iter_chunked(65536):

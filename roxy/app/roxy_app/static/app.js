@@ -457,7 +457,8 @@ async function shotView(current, id) {
     unsaved: () => typed,
     onGrind: (fresh) => {
       if (fresh.id !== shot.id) return;
-      shot = { ...shot, grinder: fresh.grinder, dose: fresh.dose, grind: fresh.grind };
+      shot = { ...shot, grinder: fresh.grinder, dose: fresh.dose, grind: fresh.grind, tip: fresh.tip };
+      tip.show();
       if (!typed) own.fill({ dose: shot.dose, grind: shot.grind });
       showFacts();
       showGrinder();
@@ -477,8 +478,9 @@ async function shotView(current, id) {
 function tipBox(current, fetchTip) {
   const box = h("div");
   let ready;
+  const key = () => JSON.stringify([state.ai, state.can_send, state.sending]);
   const show = () => {
-    ready = state.ai;
+    ready = key();
     const { tip, kind } = current();
     const content = [];
     if (tip) {
@@ -486,6 +488,7 @@ function tipBox(current, fetchTip) {
         tip.grind && h("p", { className: "grind" }, h("small", {}, "An der Mühle einstellen"), `${tip.grind.from} → ${tip.grind.to} µm`),
         h("p", {}, h("b", {}, tip.text)),
         tip.why && h("p", {}, tip.why), h("p", { className: "muted" }, `${tip.model}, ${when(tip.at)}`)));
+      if (tip.grind && state.can_send) content.push(...sending(current()));
     }
     if (state.ai === undefined) {
       // noch keine Verbindung zum Pi
@@ -510,7 +513,35 @@ function tipBox(current, fetchTip) {
   };
   show();
   // Ob ein Schlüssel da ist, weiß die Seite erst nach der ersten Nachricht vom Pi.
-  return { el: box, show, onState: () => { if (state.ai !== ready) show(); } };
+  return { el: box, show, onState: () => { if (key() !== ready) show(); } };
+}
+
+/** Vorgeschlagenen Mahlgrad an die Mühle geben. Sie übernimmt ihn erst beim Druck auf ihren Knopf. */
+function sending({ id, tip }) {
+  const { from, to } = tip.grind;
+  const job = state.sending?.shot === id ? state.sending : null;
+  if (job?.phase === "armed") {
+    return [h("div", { className: "note warn" }, h("p", {}, h("b", {}, "Drück jetzt den Drehknopf an der Mühle.")),
+      h("p", {}, "An der Roxy passiert dabei nichts.")),
+    h("div", { className: "row" }, action("Abbrechen", () => api("grinder/cancel", "POST", {})))];
+  }
+  if (job) {
+    return [h("div", { className: "note" }, h("p", {}, h("b", {}, "Die Mühle rechnet …")),
+      h("p", {}, "Das dauert so lange wie ein Bezug, ihr Display zeigt solange einen an."))];
+  }
+  if (tip.sent) {
+    const got = tip.sent.got === null ? null : Math.round(tip.sent.got);
+    const text = got === null ? "Gesendet, aber die Mühle ließ sich danach nicht lesen. Prüfe den Mahlgrad an ihrem Display."
+      : got === to ? `Die Mühle steht jetzt auf ${to} µm.`
+        : got === Math.round(tip.sent.from) ? `Die Mühle hat nichts geändert und steht weiter auf ${got} µm. Stell ${to} µm von Hand ein.`
+          : `Die Mühle steht jetzt auf ${got} statt ${to} µm. Stell den Rest von Hand ein.`;
+    return [h("div", { className: `note${got === to ? "" : " warn"}` }, h("p", {}, text))];
+  }
+  const label = `${from} → ${to} µm an Mühle senden`;
+  return [h("div", { className: "row" }, action(label, async (button) => {
+    button.textContent = "Prüft die Mühle …";
+    try { await api(`shots/${id}/send`, "POST", {}); } finally { button.textContent = label; }
+  }, { className: "main" }))];
 }
 
 function table(samples) {
@@ -749,7 +780,7 @@ function aiSettings() {
 
 function grinderSettings() {
   const box = h("div");
-  const show = ({ ready, last, error, untrusted }) => {
+  const show = ({ ready, last, error, untrusted, polling }) => {
     if (!ready) {
       box.replaceChildren(h("p", { className: "muted" }, "Mit einer Mahlkönig E64 WS holt die App Mahlgrad und Dosis nach jedem Bezug selbst. Trage dafür in Home Assistant beim Add-on unter „Konfiguration“ die Adresse und das Besitzer-Passwort der Mühle ein."));
       return;
@@ -763,7 +794,9 @@ function grinderSettings() {
       last ? h("p", {}, `Letzte Mahlung: ${num(last.um, 0)} µm, ${num(last.g)} g, ${when(last.at)}`) : "",
       h("div", { className: "row" }, untrusted
         ? action("Neuem Zertifikat vertrauen", check(true)) : action("Mühle jetzt lesen", check(false))),
-      h("p", { className: "muted" }, "Die App liest nur und verstellt an der Mühle nichts."));
+      h("p", { className: "muted" }, polling === null ? "Die App liest nur und verstellt an der Mühle nichts."
+        : polling ? "„An Mühle senden“ ist bereit: Die Mühle fragt die App ab."
+          : "„An Mühle senden“ ist an, aber die Mühle fragt die App noch nicht ab. Die Einrichtung steht in der Dokumentation des Add-ons."));
   };
   api("grinder").then(show, (err) => box.replaceChildren(h("p", { className: "error" }, err.message)));
   return box;

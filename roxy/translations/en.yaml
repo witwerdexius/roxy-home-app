@@ -20,6 +20,11 @@ configuration:
   muehle_passwort:
     name: Grinder owner password
     description: The password of the grinder's web interface. Leave empty if none is set.
+  muehle_senden:
+    name: Send grind setting to the grinder
+    description: >-
+      Experimental: the app poses as a Xenia so that the grinder takes the grind setting from an AI
+      tip. Requires port 80 under "Network". See the documentation for the setup.
   adresse:
     name: Bluetooth address
     description: Only needed if several Roxys are in range. Leave empty otherwise.

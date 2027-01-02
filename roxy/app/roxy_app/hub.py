@@ -6,17 +6,20 @@ import asyncio
 import logging
 import time
 from collections import deque
+from collections.abc import Coroutine
 
-from .ai import DEFAULT_MODEL, Ai
+from .ai import DEFAULT_MODEL, MAX_STEP_UM, Ai
 from .grinder import Grinder, GrinderError, match
 from .protocol import Shot, parse
 from .recorder import Recorder, Recording
 from .store import Invalid, Store
+from .xenia import Xenia, brew_time
 
 _LOG = logging.getLogger(__name__)
 
 RAW_LINES = 300
 LOG_LINES = 200
+ADJUST_S = 10  # so lange hat die Mühle Zeit, sich zu verstellen
 GRINDER_DELAYS_S = (0, 20, 120)  # Versuche, die Mühle nach einem Bezug zu lesen
 
 
@@ -41,12 +44,17 @@ class Hub:
         recorder: Recorder | None = None,
         ai: Ai | None = None,
         grinder: Grinder | None = None,
+        xenia: Xenia | None = None,
     ):
         self.store = store
         self.demo = demo
         self.recorder = recorder or Recorder()
         self.ai = ai or Ai("")
         self.grinder = grinder or Grinder()
+        self.xenia = xenia  # nur, wenn „An Mühle senden“ eingeschaltet ist
+        if xenia:
+            xenia.on_change = lambda: self.broadcast(self.state())
+            xenia.on_done = self._sent
         self._tasks: set[asyncio.Task] = set()
         self.link = None  # setzt __main__
         self.status = "searching"
@@ -95,6 +103,8 @@ class Hub:
         while True:
             await asyncio.sleep(1)
             self._handle(self.recorder.tick())
+            if self.xenia:
+                self.xenia.tick()
 
     def close(self) -> None:
         for task in self._tasks:
@@ -130,7 +140,10 @@ class Hub:
     def _read_grinder(self, shot: dict) -> None:
         if not self.grinder.ready or shot["grinder"]:
             return
-        task = asyncio.create_task(self._grind_after(shot["id"]))
+        self._start(self._grind_after(shot["id"]))
+
+    def _start(self, work: Coroutine) -> None:
+        task = asyncio.create_task(work)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
@@ -185,6 +198,8 @@ class Hub:
         shot = self.store.shot(shot_id)
         if shot is None:
             return None
+        if self.xenia and (self.xenia.state or {}).get("shot") == shot_id:
+            self.xenia.cancel()  # der alte Vorschlag gilt nicht mehr
         tip = await self.ai.tip(shot, self.store.earlier(shot), self.ai_model())
         return self.store.save_tip(shot_id, tip)
 
@@ -198,6 +213,66 @@ class Hub:
         if now and now["stages"] != recipe["stages"]:
             raise Invalid("Das Profil hat sich inzwischen geändert. Hole den Vorschlag nochmal.")
         return self.store.save_profile_tip(recipe_id, tip)
+
+    async def send_grind(self, shot_id: int) -> dict | None:
+        """Den Mahlgrad aus dem Tipp bereitlegen. Die Mühle holt ihn beim Druck auf den Knopf."""
+        shot = self.store.shot(shot_id)
+        if shot is None:
+            return None
+        if self.xenia is None:
+            raise Invalid("„An Mühle senden“ ist in der Konfiguration des Add-ons ausgeschaltet.")
+        target = ((shot["tip"] or {}).get("grind") or {}).get("to")
+        if not target:
+            raise Invalid("Dieser Tipp enthält keinen neuen Mahlgrad.")
+        if self.xenia.state:
+            raise Invalid("Es läuft schon ein Auftrag an die Mühle.")
+        if not self.xenia.connected:
+            raise GrinderError(
+                "Die Mühle fragt die App nicht ab. Ist an der Mühle „Enable Xenia“ an, stimmt dort "
+                "die IP-Adresse des Raspberry Pi und ist beim Add-on Port 80 eingetragen?"
+            )
+        now = await self.grinder.setting()
+        if not shot["grinder"] or shot["grinder"]["id"] != now["grind"]:
+            raise Invalid("Dieser Bezug gehört nicht zur letzten Mahlung der Mühle.")
+        if not now["gbs"] or not now["um"] or not now["seconds"] or not now["weight"]:
+            raise Invalid(
+                "Das Rezept an der Mühle braucht Grind-by-Sync mit Brew Time und Brew Weight. "
+                "Schalte es dort ein und mahle neu."
+            )
+        if round(now["um"]) == target:
+            raise Invalid(f"Die Mühle steht schon auf {target} µm.")
+        seconds = brew_time(now["um"], target, now["seconds"])
+        if seconds is None or abs(now["um"] - target) > MAX_STEP_UM + 0.5:
+            raise Invalid(f"Von {now['um']:.0f} auf {target} µm ist zu viel auf einmal.")
+        if self.xenia.state:  # inzwischen von einem anderen Gerät aus
+            raise Invalid("Es läuft schon ein Auftrag an die Mühle.")
+        _LOG.info(
+            "An die Mühle: %.1f auf %s µm, Zielzeit %.1f s, gemeldet werden %.1f s",
+            now["um"], target, now["seconds"], seconds,
+        )  # fmt: skip
+        self.xenia.arm(
+            {"shot": shot_id, "seconds": seconds, "weight": now["weight"],
+             "from": now["um"], "to": target, "tip": shot["tip"]["at"]}
+        )  # fmt: skip
+        return self.state()
+
+    def _sent(self, job: dict) -> None:
+        self._start(self._check_sent(job))
+
+    async def _check_sent(self, job: dict) -> None:
+        """Ablesen, worauf die Mühle jetzt wirklich steht, und beim Tipp vermerken."""
+        await asyncio.sleep(ADJUST_S)
+        got = None
+        try:
+            got = (await self.grinder.setting())["um"]
+        except GrinderError as err:
+            _LOG.warning("Mühle nach dem Senden nicht lesbar: %s", err)
+        _LOG.info("Mühle: vorher %.1f, gewünscht %s, jetzt %s µm", job["from"], job["to"], got)
+        shot = self.store.shot(job["shot"])
+        if shot and shot["tip"] and shot["tip"]["at"] == job["tip"]:
+            sent = {"from": job["from"], "got": got, "seconds": job["seconds"], "at": time.time()}
+            shot = self.store.save_tip(shot["id"], shot["tip"] | {"sent": sent})
+            self.broadcast({"type": "grind", "shot": shot})
 
     def set_released(self, released: bool) -> None:
         self.store.set("released", released)
@@ -215,6 +290,8 @@ class Hub:
             "recipe": self.active_recipe(),
             "ai": self.ai.ready,
             "grinder": self.grinder.ready,
+            "can_send": self.xenia is not None,
+            "sending": self.xenia.state if self.xenia else None,
         }
 
     def snapshot(self) -> dict:

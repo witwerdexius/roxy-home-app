@@ -20,6 +20,9 @@ from .grinder import Grinder
 from .hub import Hub
 from .store import Store
 from .web import create_app
+from .xenia import Xenia, create_xenia_app
+
+XENIA_PORT = 8080  # im Container, nach außen muss es Port 80 sein
 
 _LOG = logging.getLogger("roxy_app")
 
@@ -35,6 +38,7 @@ def settings(env=os.environ) -> dict:
         "ai_key": env.get("ROXY_OPENROUTER_KEY", "").strip(),
         "grinder": env.get("ROXY_GRINDER", "").strip(),
         "grinder_password": env.get("ROXY_GRINDER_PASSWORD", ""),
+        "xenia_port": int(env.get("ROXY_XENIA_PORT", "0")),
     }
     options_file = data / "options.json"  # legt der Supervisor für jedes Add-on an
     if options_file.exists():
@@ -44,6 +48,7 @@ def settings(env=os.environ) -> dict:
         values["ai_key"] = (options.get("openrouter_schluessel") or "").strip()
         values["grinder"] = (options.get("muehle_adresse") or "").strip()
         values["grinder_password"] = options.get("muehle_passwort") or ""
+        values["xenia_port"] = XENIA_PORT if options.get("muehle_senden") else 0
         values["ingress_only"] = not options.get("direktzugriff")
     return values
 
@@ -63,7 +68,8 @@ async def main() -> None:
         load_pin=lambda: store.get(pin),
         save_pin=lambda value: store.set(pin, value),
     )
-    hub = Hub(store, demo=demo, ai=Ai(conf["ai_key"]), grinder=grinder)
+    xenia = Xenia() if conf["xenia_port"] and grinder.ready else None
+    hub = Hub(store, demo=demo, ai=Ai(conf["ai_key"]), grinder=grinder, xenia=xenia)
     logging.getLogger().addHandler(hub.log)
     released = store.get("released", False)
     if demo:
@@ -90,6 +96,12 @@ async def main() -> None:
     await web.TCPSite(runner, port=conf["port"]).start()
     _LOG.info("Roxy Home App läuft auf Port %s%s", conf["port"], " (Demo)" if demo else "")
 
+    xenia_runner = None
+    if xenia:
+        xenia_runner = web.AppRunner(create_xenia_app(xenia, grinder.host))
+        await xenia_runner.setup()
+        await web.TCPSite(xenia_runner, port=conf["xenia_port"]).start()
+
     stop = asyncio.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         asyncio.get_running_loop().add_signal_handler(sig, stop.set)
@@ -101,6 +113,8 @@ async def main() -> None:
         task.cancel()
     await asyncio.gather(*tasks, stopped, return_exceptions=True)  # trennt auch Bluetooth
     hub.close()
+    if xenia_runner:
+        await xenia_runner.cleanup()
     await runner.cleanup()
     store.close()
     for task in done - {stopped}:

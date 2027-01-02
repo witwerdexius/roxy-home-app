@@ -59,11 +59,36 @@ Mit einer Mahlkönig E64 WS im selben Heimnetz trägt die App Mahlgrad und Dosis
 Zu einem Bezug gehört die letzte Mahlung ab 5 g in der halben Stunde davor. Von Hand Eingetragenes
 bleibt stehen. War die Mühle nicht erreichbar, hole die Werte beim Bezug mit „Aus der Mühle holen“.
 
-Die App liest nur. Das Passwort erlaubt in der Weboberfläche der Mühle aber auch Änderungen und steht
+Auf diesem Weg liest die App nur. Das Passwort erlaubt in der Weboberfläche der Mühle aber auch Änderungen und steht
 wie der API-Schlüssel in den Backups von Home Assistant. Ohne Besitzer-Passwort kann jedes Gerät im
 Heimnetz die Daten der Mühle laden, darunter dein WLAN-Passwort. Setze deshalb eines.
 
 Die Anbindung ist inoffiziell, ein Update der Mühle kann sie unterbrechen.
+
+### An Mühle senden (Versuch)
+
+Einen Mahlgrad nimmt die Mühle von außen nicht an. Mit Grind-by-Sync rechnet sie ihn aber selbst aus der
+Zeit des letzten Bezugs aus. Die App gibt sich deshalb als Xenia-Maschine aus und meldet die Zeit, die
+zum gewünschten Mahlgrad führen soll. Das ist eine Näherung und noch an keiner echten Mühle geprüft.
+
+1. Schalte in der Konfiguration des Add-ons „Mahlgrad an die Mühle senden“ ein, trage unter „Netzwerk“
+   bei `8080/tcp` den Port `80` ein und starte das Add-on neu. Startet es nicht, ist Port 80 belegt.
+2. An der Mühle unter Settings → Connectivity → Machine To Machine: „Enable Cloud Device“ aus, „Enable
+   Xenia“ an und dort die IP-Adresse des Raspberry Pi eintragen. Die Mahlkönig-App bekommt dann
+   vermutlich keine Daten mehr.
+3. Schalte im Rezept der Mühle „Enable GbS“ ein und trage Brew Time, Brew Weight und als Start deinen
+   jetzigen Mahlgrad ein. „GbS Brew Time Tolerance“ muss aus oder klein sein, sonst ignoriert die Mühle
+   kleine Änderungen.
+4. Setze „Disc Distance lower limit“ etwas unter deinen Mahlgrad, falls deine Mühle das anbietet.
+   Feiner kann sie sich dann nicht stellen.
+
+**Ablauf:** mahlen, Bezug machen, Geschmack angeben, Tipp holen, „An Mühle senden“ tippen und erst dann
+den Drehknopf der Mühle drücken. Nach etwa einer Minute steht beim Tipp, auf welchem Mahlgrad die Mühle
+steht. Drückst du den Knopf ohne Auftrag, meldet die App einen Abbruch und die Mühle sollte nichts
+ändern. Die App startet nie einen Bezug.
+
+Läuft das Add-on nicht, mahlt die Mühle Rezepte mit Grind-by-Sync möglicherweise nicht. Schalte dann
+„Enable GbS“ im Rezept aus. Außerdem kann es sein, dass die Mühle nicht mehr in den Standby geht.
 
 ## Einstellungen
 
@@ -95,6 +120,6 @@ Alle Daten bleiben auf dem Raspberry Pi und sind in den Backups von Home Assista
 - Das Bluetooth-Protokoll stammt aus [roxy-display](https://github.com/jeurgen/roxy-display). Dessen
   Autor hat dafür nach eigener Angabe den Bluetooth-Verkehr der eigenen Maschine beobachtet und weder
   Firmware noch App dekompiliert oder verändert.
-- Die App liest nur. Sie ist keine Sicherheitseinrichtung.
+- An die Roxy schreibt die App nichts. Sie ist keine Sicherheitseinrichtung.
 - Nutzung auf eigene Gefahr. Ein Firmware-Update der Maschine kann die Verbindung jederzeit unbrauchbar
   machen.
