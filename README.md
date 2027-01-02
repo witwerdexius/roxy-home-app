@@ -44,3 +44,14 @@ Die App braucht kein Home Assistant: Ohne `options.json` im Datenordner gelten d
 | `static/` | Oberfläche |
 
 Das Bluetooth-Protokoll ist inoffiziell, siehe [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## Hinweis
+
+- Dies ist ein unabhängiges Hobbyprojekt. Es ist mit dem Hersteller der Roxy weder verbunden noch von
+  ihm geprüft oder unterstützt. „Roxy“ beschreibt nur, wozu die App passt.
+- Das Bluetooth-Protokoll stammt aus [roxy-display](https://github.com/jeurgen/roxy-display). Dessen
+  Autor hat dafür nach eigener Angabe den Bluetooth-Verkehr der eigenen Maschine beobachtet und weder
+  Firmware noch App dekompiliert oder verändert.
+- Die App liest nur. Sie ist keine Sicherheitseinrichtung.
+- Nutzung auf eigene Gefahr. Ein Firmware-Update der Maschine kann die Verbindung jederzeit unbrauchbar
+  machen.

@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.5.3
+
+- KI-Tipps passen zur Geschmacksangabe: Die Anweisung nennt jetzt, was die Extraktion erhöht und was
+  sie senkt. Würde ein Tipp „sauer“ oder „bitter“ verstärken, fragt die App einmal nach und zeigt ihn
+  nicht an
+- Hinweis zu Unabhängigkeit und Haftung in der Anleitung
+
 ## 0.5.2
 
 - Ein neuer Bezug öffnet sich auch dann von selbst, wenn noch der vorige angezeigt wird. Nur bei

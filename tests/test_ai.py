@@ -3,7 +3,7 @@ import sqlite3
 
 import pytest
 from aiohttp import web
-from roxy_app.ai import ANY_FREE, Ai, AiError, check_model, describe, parse_answer
+from roxy_app.ai import ANY_FREE, Ai, AiError, check_model, contradicts, describe, parse_answer
 from roxy_app.hub import Hub
 from roxy_app.store import Invalid, Store
 from roxy_app.web import create_app
@@ -76,6 +76,34 @@ async def test_tip_is_fetched_and_saved(setup, openrouter):
     for part in ("Geschmack: sauer", "1 : 2.0", "Testbohne", "17.5 s", "Mahlgrad: 12"):
         assert part in sent
     assert "geheim" not in json.dumps(body) + "".join(hub.log.lines)
+
+
+WRONG_WAY = {"tipp": "Nimm 36 g.", "warum": "", "hebel": "Zielgewicht", "richtung": "weniger"}
+RIGHT_WAY = ANSWER | {"hebel": "mahlgrad", "richtung": "feiner"}
+
+
+async def test_tip_against_the_taste_is_asked_again(setup, openrouter):
+    hub, client = setup
+    _, replies, requests = openrouter
+    shot = add(hub)
+    await client.patch(f"/api/shots/{shot}", json={"taste": "sauer"})
+    replies += [(200, completion(json.dumps(a))) for a in (WRONG_WAY, RIGHT_WAY)]
+    response = await client.post(f"/api/shots/{shot}/tip", json={})
+    assert (await response.json())["tip"]["text"] == ANSWER["tipp"]
+    assert "Nimm 36 g." in requests[1][1]["messages"][1]["content"]
+
+    replies += [(200, completion(json.dumps(WRONG_WAY)))] * 2
+    response = await client.post(f"/api/shots/{shot}/tip", json={})
+    assert response.status == 502
+    assert hub.store.shot(shot)["tip"]["text"] == ANSWER["tipp"]  # der gute bleibt
+
+
+def test_direction_depends_on_the_taste():
+    wrong, right = json.dumps(WRONG_WAY), json.dumps(RIGHT_WAY)
+    assert contradicts(wrong, "sauer") and contradicts(right, "bitter")
+    for text, taste in ((wrong, "bitter"), (right, "sauer"), (wrong, None), (wrong, "ausgewogen"),
+                        (json.dumps(ANSWER), "sauer"), ("Nur Text", "sauer")):  # fmt: skip
+        assert not contradicts(text, taste)
 
 
 async def test_missing_model_falls_back(setup, openrouter):

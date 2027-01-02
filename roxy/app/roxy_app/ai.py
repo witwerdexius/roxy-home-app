@@ -43,6 +43,10 @@ etwa Geschmack oder Dosis.
 oder Verteilen und Tampern. Nenne Richtung und ungefähre Größe.
 - Der Geschmack zählt mehr als die Zahlen. Sauer spricht eher für zu wenig, bitter eher für zu \
 viel Extraktion. War der Bezug ausgewogen und gut bewertet, empfiehl, alles so zu lassen.
+- Mehr Extraktion bringen: feiner mahlen, mehr Zielgewicht, höhere Temperatur, weniger Dosis. \
+Weniger Extraktion: gröber, weniger Zielgewicht, niedrigere Temperatur, mehr Dosis. Weniger \
+Zielgewicht macht kräftiger, aber nicht weniger sauer.
+- Regelt die Maschine den Flow, ändert der Mahlgrad vor allem den Druck und kaum die Zeit.
 - Eigene Ziele aus dem Rezept gehen vor. Ohne Rezept gelten grob Verhältnis 1 : 2 und 25 bis 30 s.
 - Die Skala der Mühle ist unbekannt. Schreib „feiner“ oder „gröber“ und nenne nur dann eine Zahl, \
 wenn frühere Bezüge die Richtung der Skala zeigen.
@@ -52,7 +56,25 @@ sich kein Fehler.
 
 Antworte auf Deutsch, per Du und ohne Markdown, nur als JSON-Objekt:
 {"tipp": "die eine Änderung in höchstens zwei Sätzen", "warum": "Begründung mit den \
-entscheidenden Messwerten in höchstens drei Sätzen"}"""
+entscheidenden Messwerten in höchstens drei Sätzen", "hebel": "mahlgrad", "dosis", \
+"zielgewicht", "temperatur", "verteilen" oder "nichts", "richtung": "feiner", "gröber", "mehr", \
+"weniger" oder "gleich"}"""
+
+# Diese Änderungen verstärken den Geschmack, statt ihn auszugleichen.
+WRONG = {
+    "sauer": {
+        ("mahlgrad", "gröber"),
+        ("zielgewicht", "weniger"),
+        ("temperatur", "weniger"),
+        ("dosis", "mehr"),
+    },
+    "bitter": {
+        ("mahlgrad", "feiner"),
+        ("zielgewicht", "mehr"),
+        ("temperatur", "mehr"),
+        ("dosis", "weniger"),
+    },
+}
 
 
 PROFILE_SYSTEM = """Du bist ein erfahrener Barista und verbesserst das Brühprofil einer \
@@ -72,6 +94,9 @@ Regeln:
 schmecken lässt. Alles andere gibst du unverändert zurück.
 - Der Geschmack zählt mehr als die Zahlen. Sauer spricht eher für zu wenig, bitter eher für zu \
 viel Extraktion.
+- Mehr Extraktion bringen: feiner mahlen, mehr Zielgewicht, höhere Temperatur, weniger Dosis. \
+Weniger Extraktion: gröber, weniger Zielgewicht, niedrigere Temperatur, mehr Dosis. Weniger \
+Zielgewicht macht kräftiger, aber nicht weniger sauer. Das gilt auch für die Temperatur der Stufen.
 - Liegt das Problem eher an Mahlgrad oder Dosis, oder schmeckt es schon ausgewogen, lass das \
 Profil unverändert und sag das.
 - Zeigen frühere Bezüge ein anderes Profil, vergleiche die Wirkung der Änderung.
@@ -274,6 +299,16 @@ def parse_answer(text: str) -> dict:
     return {"text": tip.strip()[:MAX_TEXT], "why": why.strip()[:MAX_TEXT]}
 
 
+def contradicts(text: str, taste: str | None) -> bool:
+    """Geht der Tipp in die falsche Richtung? Ohne die beiden Felder lässt sich das nicht sagen."""
+    try:
+        data = _json(_without_thoughts(text))
+        change = (data["hebel"].strip().lower(), data["richtung"].strip().lower())
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return False
+    return change in WRONG.get(taste, ())
+
+
 def _explain(status: int, message: str) -> str:
     """Fehler von OpenRouter in Worten, mit denen man etwas anfangen kann."""
     if status == 401:
@@ -306,7 +341,20 @@ class Ai:
     async def tip(self, shot: dict, earlier: list[dict], model: str) -> dict:
         if shot["kind"] != "espresso":
             raise Invalid("Für Spülen und Heißwasser gibt es keinen Tipp.")
-        content, used = await self._ask(SYSTEM, describe(shot, earlier), model)
+        question = describe(shot, earlier)
+        content, used = await self._ask(SYSTEM, question, model)
+        if contradicts(content, shot["taste"]):
+            _LOG.warning("KI-Tipp von %s passt nicht zu „%s“, frage nochmal", used, shot["taste"])
+            question += (
+                f"\n\nDein voriger Vorschlag war falsch, er würde „{shot['taste']}“ verstärken: "
+                f"{parse_answer(content)['text']}\nSchlag eine Änderung in die andere Richtung vor."
+            )
+            content, used = await self._ask(SYSTEM, question, model)
+            if contradicts(content, shot["taste"]):
+                raise AiError(
+                    "Das Modell hat zweimal etwas vorgeschlagen, das nicht zum Geschmack passt. "
+                    "Wähle in den Einstellungen ein anderes."
+                )
         return parse_answer(content) | {"model": used, "at": time.time()}
 
     async def profile(self, recipe: dict, shots: list[dict], model: str) -> dict:

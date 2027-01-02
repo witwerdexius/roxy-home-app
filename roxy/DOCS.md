@@ -6,7 +6,7 @@
    Auch eine andere Roxy-Integration in Home Assistant würde die Verbindung belegen.
 2. Schalte die Maschine ein und öffne „Roxy“ in der Seitenleiste. Oben rechts steht „Verbunden“.
 3. Starte einen Bezug wie gewohnt an der Maschine. Er öffnet sich von selbst, wenn du gerade auf der
-   Liste „Bezüge“ bist. Auf anderen Seiten tippe oben rechts auf „Bezug läuft“.
+   Liste „Bezüge“ oder einem alten Bezug bist. Sonst tippe oben rechts auf „Bezug läuft“.
 
 Brauchst du die Roxy-App, schalte unter Einstellungen „Für die Roxy-App
 freigeben“ ein. Bis du wieder verbindest, zeichnet
@@ -68,3 +68,14 @@ Alle Daten bleiben auf dem Raspberry Pi und sind in den Backups von Home Assista
 - **Die Verbindung bricht ab:** Unter Einstellungen → Diagnose zeigt das Protokoll, wann und warum.
 - **Werte stimmen nicht:** Unter Einstellungen → Diagnose stehen die Nachrichten der Maschine im
   Original.
+
+## Hinweis
+
+- Dies ist ein unabhängiges Hobbyprojekt. Es ist mit dem Hersteller der Roxy weder verbunden noch von
+  ihm geprüft oder unterstützt. „Roxy“ beschreibt nur, wozu die App passt.
+- Das Bluetooth-Protokoll stammt aus [roxy-display](https://github.com/jeurgen/roxy-display). Dessen
+  Autor hat dafür nach eigener Angabe den Bluetooth-Verkehr der eigenen Maschine beobachtet und weder
+  Firmware noch App dekompiliert oder verändert.
+- Die App liest nur. Sie ist keine Sicherheitseinrichtung.
+- Nutzung auf eigene Gefahr. Ein Firmware-Update der Maschine kann die Verbindung jederzeit unbrauchbar
+  machen.
