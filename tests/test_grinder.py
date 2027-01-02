@@ -223,7 +223,7 @@ async def test_check_in_settings(hub, aiohttp_client):
 
 
 def test_ai_grind_is_checked():
-    shot = {"grind": "63 µm", "taste": "sauer"}
+    shot = {"grind": "63 µm", "advice": {"steps": [{"id": "fein"}, {"id": "mehr"}]}}
 
     def answer(um, direction="feiner", lever="mahlgrad"):
         return f'{{"tipp":"x","hebel":"{lever}","richtung":"{direction}","mahlgrad_um":{um}}}'
@@ -233,7 +233,7 @@ def test_ai_grind_is_checked():
     assert "zu viel" in flaw(answer(40), shot)
     assert "Richtung" in flaw(answer(66), shot)
     assert "schon" in flaw(answer(63), shot)
-    assert "verstärken" in flaw(answer(66, "gröber"), shot)
+    assert "Entscheidungsbaum" in flaw(answer(66, "gröber"), shot)
     assert new_grind(answer("null"), shot) == (None, None)
     assert new_grind(answer(60, lever="dosis"), shot) == (None, None)
     assert new_grind(answer(60), {"grind": "12", "taste": None}) == (None, None)

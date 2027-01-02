@@ -7,11 +7,14 @@ import sqlite3
 import time
 from pathlib import Path
 
+from .tree import STARTS, TASTES, advise
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS recipes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
     bean TEXT NOT NULL DEFAULT '',
+    roast TEXT,
     grind TEXT NOT NULL DEFAULT '',
     dose REAL,
     weight REAL,
@@ -41,6 +44,7 @@ CREATE TABLE IF NOT EXISTS shots (
     rating INTEGER,
     notes TEXT NOT NULL DEFAULT '',
     taste TEXT,
+    uneven TEXT,
     tip TEXT,
     grinder TEXT,
     samples TEXT NOT NULL,
@@ -52,9 +56,8 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
 LIST_COLUMNS = (
     "id, started_at, kind, complete, duration, weight, weight_target, max_pressure, avg_temp, "
-    "first_drip, recipe_id, recipe, dose, grind, rating, notes, taste, tip, grinder"
+    "first_drip, recipe_id, recipe, dose, grind, rating, notes, taste, uneven, tip, grinder"
 )
-TASTES = ("sauer", "ausgewogen", "bitter")
 
 # Feld: (kleinster, größter Wert) für Zahlen, Höchstlänge für Texte
 RECIPE_FIELDS = {
@@ -141,10 +144,10 @@ class Store:
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA foreign_keys=ON")
         self._db.executescript(SCHEMA)
-        # Spalten, die ältere Datenbanken noch nicht haben (0.4.0, 0.5.0 und 0.6.0)
+        # Spalten, die ältere Datenbanken noch nicht haben (0.4.0, 0.5.0, 0.6.0 und 0.8.0)
         for table, columns in (
-            ("shots", ("taste", "tip", "grinder")),
-            ("recipes", ("stages", "profile_tip")),
+            ("shots", ("taste", "tip", "grinder", "uneven")),
+            ("recipes", ("stages", "profile_tip", "roast")),
         ):
             known = {row["name"] for row in self._db.execute(f"PRAGMA table_info({table})")}
             for column in columns:
@@ -181,6 +184,7 @@ class Store:
     def _recipe(row: sqlite3.Row) -> dict:
         recipe = dict(row)
         recipe["stages"] = json.loads(recipe["stages"]) if recipe["stages"] else []
+        recipe["roast"] = recipe["roast"] or ""
         tip = recipe["profile_tip"]
         recipe["profile_tip"] = json.loads(tip) if tip else None
         return recipe
@@ -189,6 +193,10 @@ class Store:
         values = _clean(data, RECIPE_FIELDS)
         if (recipe_id is None or "name" in values) and not values.get("name"):
             raise Invalid("Das Rezept braucht einen Namen")
+        if "roast" in data:
+            if data["roast"] not in ("", *STARTS):
+                raise Invalid(f"roast: {', '.join(STARTS)} oder leer erwartet")
+            values["roast"] = data["roast"]
         if "stages" in data:
             stages = clean_stages(data["stages"])
             before = self.recipe(recipe_id)
@@ -235,7 +243,7 @@ class Store:
         row = self._db.execute(
             f"SELECT {LIST_COLUMNS}, samples FROM shots WHERE id=?", (shot_id,)
         ).fetchone()
-        return self._shot(row) if row else None
+        return self._advised(row) if row else None
 
     def update_shot(self, shot_id: int, data: dict) -> dict | None:
         values = _clean(data, SHOT_FIELDS)
@@ -245,8 +253,12 @@ class Store:
             values["rating"] = data["rating"]
         if "taste" in data:
             if data["taste"] is not None and data["taste"] not in TASTES:
-                raise Invalid("taste: sauer, ausgewogen oder bitter erwartet")
+                raise Invalid(f"taste: {', '.join(TASTES)} erwartet")
             values["taste"] = data["taste"]
+        if "uneven" in data:
+            if not isinstance(data["uneven"], bool):
+                raise Invalid("uneven: true oder false erwartet")
+            values["uneven"] = "1" if data["uneven"] else None
         if "kind" in data:
             if data["kind"] not in ("espresso", "spuelen"):
                 raise Invalid("kind: espresso oder spuelen erwartet")
@@ -304,7 +316,7 @@ class Store:
             "ORDER BY started_at DESC LIMIT ?",
             (recipe_id, limit),
         )
-        return [self._shot(row) for row in rows]
+        return [self._advised(row) for row in rows]
 
     def _assignment(self, recipe_id: int | None) -> dict:
         """Rezept als Kopie am Bezug, damit spätere Änderungen alte Bezüge nicht umdeuten."""
@@ -328,10 +340,15 @@ class Store:
         row = self._db.execute("SELECT raw FROM shots WHERE id=?", (shot_id,)).fetchone()
         return row[0] if row else None
 
+    def _advised(self, row: sqlite3.Row) -> dict:
+        shot = self._shot(row)
+        return shot | {"advice": advise(shot)}
+
     @staticmethod
     def _shot(row: sqlite3.Row) -> dict:
         shot = dict(row)
         shot["complete"] = bool(shot["complete"])
+        shot["uneven"] = bool(shot["uneven"])
         shot["recipe"] = json.loads(shot["recipe"]) if shot["recipe"] else None
         shot["tip"] = json.loads(shot["tip"]) if shot["tip"] else None
         shot["grinder"] = json.loads(shot["grinder"]) if shot["grinder"] else None

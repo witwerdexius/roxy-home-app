@@ -76,7 +76,33 @@ Ein Rezept ist ein Notizbuch-Eintrag, an die Maschine wird nichts übertragen.
 
 Jeder Bezug behält eine Kopie: Änderst du das Rezept, bleiben alte Bezüge, wie sie waren.
 
+## Nächste Änderung
+
+Ein Entscheidungsbaum sagt dir nach jedem Bezug, was du änderst. Er braucht weder KI noch Internet.
+
+**In der Roxy Home App:**
+
+1. Tippe unten auf **Bezüge** und öffne den Bezug.
+2. Tippe auf **Tipp & Details** und gib unter „Wie hat er geschmeckt?“ den Geschmack an. Setze den Haken bei
+   **Er spritzte oder lief einseitig**, falls das so war.
+3. Darunter steht unter „Nächste Änderung“ ein einziger Schritt. Stell ihn selbst an Mühle oder Maschine ein
+   und mach den nächsten Bezug.
+4. Hat er nicht gereicht, tippe auf **Falls das nicht reicht**. Dort stehen die weiteren Schritte der Reihe nach.
+
+Genauer wird er mit einem Rezept:
+
+- **Bezugszeit:** Bis 3 s neben deinem Ziel passt sie. Ohne Rezept gelten 25–30 s. Hat das Rezept
+  Profil-Stufen, aber keine Bezugszeit, lässt der Baum die Zeit weg.
+- **Röstung:** Sie begrenzt, wie heiß oder kühl er vorschlägt. Nach der Auswahl zeigt das Rezept auch
+  Startwerte für eine neue Bohne.
+- **Profil-Stufen:** Regelt die letzte Stufe den Flow, kommt bei falscher Bezugszeit der Flow vor dem Mahlgrad.
+
+Die Regeln sind Faustregeln aus der Barista-Praxis.
+
 ## KI-Tipps
+
+Die KI erklärt die nächste Änderung an deinen Messwerten. Die Richtung gibt der Entscheidungsbaum vor: Nennt
+die KI zweimal etwas anderes, zeigt die App keinen Tipp. Ohne Angabe zum Geschmack fehlt diese Prüfung.
 
 ### Einrichten
 
