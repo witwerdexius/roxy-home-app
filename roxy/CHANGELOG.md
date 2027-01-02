@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.7.1
+
+- Alle Anleitungen sind jetzt Schritt für Schritt beschrieben: an welchem Gerät, über welchen Menüweg und
+  was du tust, wenn ein Feld fehlt. Auch die Hinweise unter „Einstellungen“ nennen den ganzen Weg
+
 ## 0.7.0
 
 - Versuch: „An Mühle senden“. Die E64 WS soll den Mahlgrad aus einem KI-Tipp übernehmen, nachdem du
