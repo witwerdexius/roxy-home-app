@@ -377,13 +377,23 @@ async function shotView(current, id) {
 
   const taste = h("div", { className: "row choice", role: "group", "aria-label": "Geschmack" });
   const showTaste = () => [...taste.children].forEach((b) => b.setAttribute("aria-pressed", b.value === shot.taste));
-  for (const [value, name] of [["sauer", "Sauer"], ["ausgewogen", "Ausgewogen"], ["bitter", "Bitter"]]) {
+  for (const [value, name] of TASTES) {
     taste.append(h("button", { type: "button", value, onclick: () => attempt(async () => {
       await save({ taste: shot.taste === value ? null : value });
       showTaste();
+      showAdvice();
     }) }, name));
   }
   showTaste();
+  const uneven = h("input", { type: "checkbox", checked: shot.uneven, onchange: () => attempt(async () => {
+    try { await save({ uneven: uneven.checked }); } finally { uneven.checked = shot.uneven; }
+    showAdvice();
+  }) });
+  const advice = h("div", { "aria-live": "polite" });
+  const showAdvice = () => {
+    advice.replaceChildren(...adviceNote(shot));
+    tip.show();
+  };
   const tip = tipBox(() => shot, async () => { shot = { ...shot, ...await api(`shots/${id}/tip`, "POST", {}) }; });
 
   const own = form([
@@ -404,24 +414,28 @@ async function shotView(current, id) {
         own.fill({ dose: shot.dose, grind: shot.grind });
         showFacts();
         showGrinder();
+        showAdvice();
       }))] : []));
   };
   showGrinder();
   const recipe = h("select", { onchange: () => attempt(async () => {
     await save({ recipe_id: recipe.value ? Number(recipe.value) : null });
     own.fill({ dose: shot.dose, grind: shot.grind });
-    tip.show();
+    showAdvice();
   }) }, h("option", { value: "" }, "Ohne Rezept"), recipes.map((r) => h("option", { value: r.id }, r.name)));
   recipe.value = shot.recipe_id ?? "";
   const kind = h("input", { type: "checkbox", checked: shot.kind === "spuelen",
     onchange: () => attempt(async () => {
       await save({ kind: kind.checked ? "spuelen" : "espresso" });
-      tip.show();
+      showAdvice();
     }) });
+  showAdvice();
 
   // Erster Bildschirm: Kurve und Sterne. Der Rest klappt auf.
   const more = h("div", { hidden: true },
     h("h2", {}, "Wie hat er geschmeckt?"), taste,
+    h("label", { className: "check" }, uneven, "Er spritzte oder lief einseitig"),
+    h("h2", {}, "Nächste Änderung"), advice,
     h("h2", {}, "KI-Tipp"), tip.el,
     h("h2", {}, "Details"),
     h("p", {}, when(shot.started_at), shot.recipe && !shot.recipe_id ? ` · Rezept „${shot.recipe.name}“ (gelöscht)` : ""),
@@ -432,6 +446,7 @@ async function shotView(current, id) {
     h("div", { className: "row" }, action("Speichern", async (button) => {
       await save(own.read());
       typed = false;
+      showAdvice();
       button.textContent = "Gespeichert";
       setTimeout(() => { button.textContent = "Speichern"; }, 1500);
     }, { className: "main" })),
@@ -457,8 +472,8 @@ async function shotView(current, id) {
     unsaved: () => typed,
     onGrind: (fresh) => {
       if (fresh.id !== shot.id) return;
-      shot = { ...shot, grinder: fresh.grinder, dose: fresh.dose, grind: fresh.grind, tip: fresh.tip };
-      tip.show();
+      shot = { ...shot, grinder: fresh.grinder, dose: fresh.dose, grind: fresh.grind, tip: fresh.tip, advice: fresh.advice };
+      showAdvice();
       if (!typed) own.fill({ dose: shot.dose, grind: shot.grind });
       showFacts();
       showGrinder();
@@ -469,9 +484,29 @@ async function shotView(current, id) {
       shot = { ...shot, ...state.shot };
       p.chart.set(shot.samples, 10);
       showFacts();
+      showAdvice();
     },
     destroy: () => p.chart.destroy(),
   };
+}
+
+const TASTES = [["sauer", "Sauer"], ["ausgewogen", "Ausgewogen"], ["bitter", "Bitter"], ["sauer und bitter", "Sauer und bitter"],
+  ["trocken", "Trocken, pelzig"], ["wässrig", "Wässrig"], ["zu intensiv", "Zu intensiv"]];
+
+/** Was der Entscheidungsbaum rät. Er rechnet auf dem Pi und braucht kein Internet. */
+function adviceNote({ advice, kind }) {
+  if (kind === "spuelen") return [h("p", { className: "muted" }, "Für Spülen und Heißwasser gibt es keinen Rat.")];
+  if (!advice) return [h("p", { className: "muted" }, "Tippe oben den Geschmack an, dann steht hier, was du als Nächstes änderst.")];
+  const [first, ...rest] = advice.steps;
+  return [
+    h("div", { className: "note" },
+      h("p", { className: "next" }, first ? first.title : "Nichts ändern"),
+      h("p", {}, first ? first.text : "So passt es. Über „Als Rezept übernehmen“ ganz unten hältst du die Werte fest."),
+      h("p", { className: "muted" }, advice.why),
+      advice.hint && h("p", { className: "muted" }, advice.hint)),
+    rest.length > 0 && h("details", {}, h("summary", {}, "Falls das nicht reicht"),
+      h("ol", { className: "steps" }, rest.map((s) => h("li", {}, h("b", {}, s.title), h("span", {}, s.text))))),
+  ].filter(Boolean);
 }
 
 /** Gespeicherter Tipp und der Knopf für einen neuen. Gefragt wird die KI nur auf Knopfdruck. */
@@ -481,9 +516,14 @@ function tipBox(current, fetchTip) {
   const key = () => JSON.stringify([state.ai, state.can_send, state.sending]);
   const show = () => {
     ready = key();
-    const { tip, kind } = current();
+    const { tip, kind, advice } = current();
     const content = [];
-    if (tip) {
+    // Nach geänderten Angaben, oder aus einer Version ohne Baum, kann der Tipp ihm widersprechen.
+    const old = tip && advice && JSON.stringify(tip.steps) !== JSON.stringify(advice.steps.map((s) => s.id));
+    if (old) {
+      content.push(h("p", { className: "muted" }, "Der gespeicherte Tipp passt nicht mehr zu deinen Angaben."));
+      if (state.sending?.shot === current().id) content.push(...sending(current())); // sonst fehlte „Abbrechen“
+    } else if (tip) {
       content.push(h("div", { className: "note" },
         tip.grind && h("p", { className: "grind" }, h("small", {}, "An der Mühle einstellen"), `${tip.grind.from} → ${tip.grind.to} µm`),
         h("p", {}, h("b", {}, tip.text)),
@@ -507,7 +547,7 @@ function tipBox(current, fetchTip) {
         content.push(h("p", { className: "muted" }, "Passen Mahlgrad und Dosis schon? ",
           h("a", { href: `#profil/${current().recipe_id}` }, "Profil verbessern")));
       }
-      if (!tip) content.push(h("p", { className: "muted" }, "Gib vorher Geschmack und Sterne an, dann wird der Tipp genauer."));
+      if (!tip) content.push(h("p", { className: "muted" }, "Die KI erklärt die nächste Änderung an deinen Messwerten. Ohne Geschmack rät sie nur."));
     }
     box.replaceChildren(...content);
   };
@@ -557,7 +597,8 @@ function table(samples) {
 
 function form(fields, values) {
   const inputs = fields.map((field) => {
-    const input = h(field.area ? "textarea" : "input", field.number ? { inputMode: "decimal" } : {});
+    const input = field.options ? h("select", {}, field.options.map(([value, name]) => h("option", { value }, name)))
+      : h(field.area ? "textarea" : "input", field.number ? { inputMode: "decimal" } : {});
     input.autocomplete = "off";
     return { ...field, input };
   });
@@ -567,6 +608,7 @@ function form(fields, values) {
     el: h("div", { className: "fields" }, inputs.map(({ label, input, area, wide }) =>
       h("label", { className: area || wide ? "wide" : "" }, label, input))),
     fill,
+    inputs: Object.fromEntries(inputs.map(({ key, input }) => [key, input])),
     read() {
       const data = {};
       for (const { key, label, number, input } of inputs) {
@@ -584,9 +626,10 @@ function form(fields, values) {
 
 // Rezepte
 
-const RECIPE_FIELDS = [
+const recipeFields = (starts) => [
   { key: "name", label: "Name", wide: true },
   { key: "bean", label: "Bohne", wide: true },
+  { key: "roast", label: "Röstung", wide: true, options: [["", "Keine Angabe"], ...Object.entries(starts).map(([key, s]) => [key, s.name])] },
   { key: "grind", label: "Mahlgrad" },
   { key: "dose", label: "Dosis (g)", number: true },
   { key: "weight", label: "Zielgewicht (g)", number: true },
@@ -620,6 +663,7 @@ async function recipesView(current) {
 }
 
 async function recipeView(current, id) {
+  const starts = await api("starts");
   let values = {};
   const fromShot = id.match(/^aus-(\d+)$/)?.[1];
   const existing = /^\d+$/.test(id);
@@ -632,9 +676,17 @@ async function recipeView(current, id) {
     if (!values) throw new Error("Das Rezept gibt es nicht mehr.");
   }
   if (!current()) return null;
-  const f = form(RECIPE_FIELDS, values);
+  const f = form(recipeFields(starts), values);
+  const start = h("div", { "aria-live": "polite" });
+  const showStart = () => {
+    const s = starts[f.inputs.roast.value];
+    start.replaceChildren(...(s ? [h("div", { className: "note" }, h("p", {}, h("b", {}, "Zum Anfangen")),
+      h("p", {}, `${s.temp.join("–")} °C, Verhältnis ${s.ratio}`), h("p", {}, `Profil: ${s.profile}`))] : []));
+  };
+  f.inputs.roast.addEventListener("change", showStart);
+  showStart();
   const stages = stageEditor(values.stages ?? []);
-  main.replaceChildren(f.el,
+  main.replaceChildren(f.el, start,
     h("h2", {}, "Profil-Stufen"),
     h("p", { className: "muted" }, "Übertrage sie aus der Roxy-App, dann kann die KI dein Profil verbessern. An die Maschine geht nichts."),
     stages.el,

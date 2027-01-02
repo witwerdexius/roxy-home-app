@@ -12,7 +12,8 @@ SUMMARY = {"started_at": 1000.0, "kind": "espresso", "complete": True, "duration
            "weight": 36.0, "weight_target": 36.0, "max_pressure": 9.0, "avg_temp": 92.0,
            "first_drip": 6.0}  # fmt: skip
 SAMPLES = [[t * 0.4, 8.5, 10, 2, 2, 91, 92, t * 0.7, 0] for t in range(52)]
-ANSWER = {"tipp": "Mahle etwas feiner.", "warum": "36 g nach 20 s sind schnell."}
+ANSWER = {"tipp": "Mahle etwas feiner.", "warum": "36 g nach 20 s sind schnell.",
+          "hebel": "mahlgrad", "richtung": "feiner"}  # fmt: skip
 
 
 def completion(content, **extra):
@@ -68,18 +69,24 @@ async def test_tip_is_fetched_and_saved(setup, openrouter):
     response = await client.post(f"/api/shots/{shot}/tip", json={})
     assert response.status == 200
     tip = hub.store.shot(shot)["tip"]
-    assert (tip["text"], tip["why"], tip["model"]) == (*ANSWER.values(), "a/b:free")
+    assert (tip["text"], tip["why"], tip["model"]) == (ANSWER["tipp"], ANSWER["warum"], "a/b:free")
     auth, body = requests[0]
     assert auth == "Bearer geheim"
     assert body["models"][-1] == ANY_FREE and all(check_model(m) for m in body["models"])
     sent = body["messages"][1]["content"]
-    for part in ("Geschmack: sauer", "1 : 2.0", "Testbohne", "17.5 s", "Mahlgrad: 12"):
+    for part in (
+        "Geschmack: sauer",
+        "1 : 2.0",
+        "Testbohne",
+        "17.5 s",
+        "Mahlgrad: 12",
+        "1. Etwas feiner mahlen",
+    ):
         assert part in sent
     assert "geheim" not in json.dumps(body) + "".join(hub.log.lines)
 
 
 WRONG_WAY = {"tipp": "Nimm 36 g.", "warum": "", "hebel": "Zielgewicht", "richtung": "weniger"}
-RIGHT_WAY = ANSWER | {"hebel": "mahlgrad", "richtung": "feiner"}
 
 
 async def test_tip_against_the_taste_is_asked_again(setup, openrouter):
@@ -87,7 +94,7 @@ async def test_tip_against_the_taste_is_asked_again(setup, openrouter):
     _, replies, requests = openrouter
     shot = add(hub)
     await client.patch(f"/api/shots/{shot}", json={"taste": "sauer"})
-    replies += [(200, completion(json.dumps(a))) for a in (WRONG_WAY, RIGHT_WAY)]
+    replies += [(200, completion(json.dumps(a))) for a in (WRONG_WAY, ANSWER)]
     response = await client.post(f"/api/shots/{shot}/tip", json={})
     assert (await response.json())["tip"]["text"] == ANSWER["tipp"]
     assert "Nimm 36 g." in requests[1][1]["messages"][1]["content"]
@@ -98,12 +105,38 @@ async def test_tip_against_the_taste_is_asked_again(setup, openrouter):
     assert hub.store.shot(shot)["tip"]["text"] == ANSWER["tipp"]  # der gute bleibt
 
 
-def test_direction_depends_on_the_taste():
-    wrong, right = json.dumps(WRONG_WAY), json.dumps(RIGHT_WAY)
-    assert contradicts(wrong, "sauer") and contradicts(right, "bitter")
-    for text, taste in ((wrong, "bitter"), (right, "sauer"), (wrong, None), (wrong, "ausgewogen"),
-                        (json.dumps(ANSWER), "sauer"), ("Nur Text", "sauer")):  # fmt: skip
-        assert not contradicts(text, taste)
+def test_tip_must_be_in_the_tree(setup):
+    hub, _ = setup
+    shot = add(hub)
+    for taste, lever, direction, wrong in (
+        ("sauer", "Mahlgrad", "feiner", False),
+        ("sauer", "zielgewicht", "weniger", True),
+        ("sauer", "dosis", "weniger", True),
+        ("bitter", "verteilen", "", False),
+        ("bitter", "mahlgrad", "feiner", True),
+        ("ausgewogen", "nichts", "gleich", False),
+        ("ausgewogen", "temperatur", "mehr", True),
+        (None, "dosis", "mehr", False),
+    ):
+        advice = hub.store.update_shot(shot, {"taste": taste})["advice"]
+        text = json.dumps({"tipp": "x", "hebel": lever, "richtung": direction})
+        assert contradicts(text, advice) is wrong, (taste, lever, direction)
+    advice = hub.store.update_shot(shot, {"taste": "sauer"})["advice"]
+    assert contradicts("Nur Text", advice) and not contradicts("Nur Text", None)
+
+
+async def test_profile_keeps_to_the_tree(setup, openrouter):
+    hub, client = setup
+    recipe = hub.store.save_recipe({"name": "Riva", "stages": STAGES, "duration": 20})
+    for start in (900.0, 1000.0):
+        shot = add(hub, started_at=start)
+        hub.store.update_shot(shot, {"recipe_id": recipe["id"], "taste": "bitter"})
+    openrouter[1].extend((200, completion(profile_answer(temp=t))) for t in (93, 91))
+    url = f"/api/recipes/{recipe['id']}/profile-tip"
+    response = await client.post(url, json={})
+    assert response.status == 502 and "Temperatur" in (await response.json())["error"]
+    assert (await client.post(url, json={})).status == 200
+    assert "Entscheidungsbaum der App" in openrouter[2][0][1]["messages"][1]["content"]
 
 
 async def test_missing_model_falls_back(setup, openrouter):
@@ -184,6 +217,8 @@ def test_old_database_gets_new_columns(tmp_path):
     db = sqlite3.connect(path)
     db.execute("ALTER TABLE shots DROP COLUMN taste")
     db.execute("ALTER TABLE shots DROP COLUMN tip")
+    db.execute("ALTER TABLE shots DROP COLUMN uneven")
+    db.execute("ALTER TABLE recipes DROP COLUMN roast")
     db.execute("ALTER TABLE recipes DROP COLUMN stages")
     db.execute("ALTER TABLE recipes DROP COLUMN profile_tip")
     db.close()

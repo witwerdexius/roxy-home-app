@@ -16,6 +16,7 @@ import time
 import aiohttp
 
 from .store import Invalid, clean_stages
+from .tree import STARTS, STEPS, fits
 
 _LOG = logging.getLogger(__name__)
 
@@ -42,8 +43,10 @@ verbessern. Du bekommst Messwerte, die eine App aufgezeichnet hat.
 Regeln:
 - Stütze dich nur auf die Daten. Erfinde nichts und sag es, wenn eine wichtige Angabe fehlt, \
 etwa Geschmack oder Dosis.
-- Empfiehl genau eine Änderung für den nächsten Bezug: Mahlgrad, Dosis, Zielgewicht, Temperatur \
-oder Verteilen und Tampern. Nenne Richtung und ungefähre Größe.
+- Empfiehl genau eine Änderung für den nächsten Bezug. Nenne Richtung und ungefähre Größe.
+- Steht unten ein Entscheidungsbaum, bestimmt er die Änderung: Nimm seinen ersten Schritt. Einen \
+späteren nimmst du nur, wenn frühere Bezüge zeigen, dass der erste schon versucht wurde. Etwas \
+anderes empfiehlst du nie. Deine Aufgabe ist, die Größe zu wählen und an den Messwerten zu erklären.
 - Der Geschmack zählt mehr als die Zahlen. Sauer spricht eher für zu wenig, bitter eher für zu \
 viel Extraktion. War der Bezug ausgewogen und gut bewertet, empfiehl, alles so zu lassen.
 - Mehr Extraktion bringen: feiner mahlen, mehr Zielgewicht, höhere Temperatur, weniger Dosis. \
@@ -64,25 +67,9 @@ sich kein Fehler.
 Antworte auf Deutsch, per Du und ohne Markdown, nur als JSON-Objekt:
 {"tipp": "die eine Änderung in höchstens zwei Sätzen", "warum": "Begründung mit den \
 entscheidenden Messwerten in höchstens drei Sätzen", "hebel": "mahlgrad", "dosis", \
-"zielgewicht", "temperatur", "verteilen" oder "nichts", "richtung": "feiner", "gröber", "mehr", \
+"zielgewicht", "temperatur", "flow", "präinfusion", "anfangsdruck", "spitzendruck", "enddruck", \
+"verteilen" oder "nichts", "richtung": "feiner", "gröber", "mehr", \
 "weniger" oder "gleich", "mahlgrad_um": Zahl oder null}"""
-
-# Diese Änderungen verstärken den Geschmack, statt ihn auszugleichen.
-WRONG = {
-    "sauer": {
-        ("mahlgrad", "gröber"),
-        ("zielgewicht", "weniger"),
-        ("temperatur", "weniger"),
-        ("dosis", "mehr"),
-    },
-    "bitter": {
-        ("mahlgrad", "feiner"),
-        ("zielgewicht", "mehr"),
-        ("temperatur", "mehr"),
-        ("dosis", "weniger"),
-    },
-}
-
 
 PROFILE_SYSTEM = """Du bist ein erfahrener Barista und verbesserst das Brühprofil einer \
 Espressomaschine namens Roxy. Du bekommst das Profil, das Rezept und Messwerte der letzten Bezüge.
@@ -101,6 +88,8 @@ Regeln:
 schmecken lässt. Alles andere gibst du unverändert zurück.
 - Der Geschmack zählt mehr als die Zahlen. Sauer spricht eher für zu wenig, bitter eher für zu \
 viel Extraktion.
+- Steht beim neuesten Bezug ein Entscheidungsbaum, widersprich ihm nicht. Betreffen seine Schritte \
+nicht das Profil, lass es unverändert und sag das.
 - Mehr Extraktion bringen: feiner mahlen, mehr Zielgewicht, höhere Temperatur, weniger Dosis. \
 Weniger Extraktion: gröber, weniger Zielgewicht, niedrigere Temperatur, mehr Dosis. Weniger \
 Zielgewicht macht kräftiger, aber nicht weniger sauer. Das gilt auch für die Temperatur der Stufen.
@@ -136,6 +125,11 @@ def _line(shot: dict) -> str:
         f"Bewertung {shot['rating'] or '-'} von 5",
     ]
     return "- " + ", ".join(parts)
+
+
+def _roast(recipe: dict) -> str | None:
+    """Kopien an Bezügen vor 0.8.0 kennen das Feld nicht."""
+    return STARTS[recipe["roast"]]["name"] if recipe.get("roast") else None
 
 
 def _curve(shot: dict) -> list[str]:
@@ -183,11 +177,26 @@ def _driven(shot: dict) -> list[str]:
     return ["Gefahrene Stufen:", *lines] if lines else []
 
 
+def _tree(advice: dict | None) -> list[str]:
+    if advice is None:
+        return []
+    lines = ["", f"Entscheidungsbaum der App ({advice['why']}):"]
+    if not advice["steps"]:
+        return [*lines, "  Nichts ändern. (hebel „nichts“, richtung „gleich“)"]
+    for number, step in enumerate(advice["steps"], 1):
+        lever, direction = STEPS[step["id"]][0]
+        lines.append(
+            f"  {number}. {step['title']}: {step['text']} (hebel „{lever}“, richtung „{direction}“)"
+        )
+    return lines
+
+
 def describe_profile(recipe: dict, shots: list[dict]) -> str:
     """Profil und die letzten Bezüge damit, der neueste zuerst."""
     lines = [f"Rezept „{recipe['name']}“, aktuelles Profil:", *_stages(recipe["stages"])]
     fields = [
         ("Bohne", recipe["bean"], ""),
+        ("Röstung", _roast(recipe), ""),
         ("Mahlgrad", recipe["grind"], ""),
         ("Dosis", recipe["dose"], " g"),
         ("Zielgewicht", recipe["weight"], " g"),
@@ -206,6 +215,8 @@ def describe_profile(recipe: dict, shots: list[dict]) -> str:
             lines.append("- Profil bei diesem Bezug: nicht eingetragen")
         elif used != recipe["stages"]:
             lines += ["- Damals anderes Profil:", *_stages(used)]
+        if number == 1:
+            lines += _tree(shot["advice"])
         if number <= PROFILE_CURVES:
             lines += _driven(shot) + _curve(shot)
     return "\n".join(lines)
@@ -235,6 +246,8 @@ def describe(shot: dict, earlier: list[dict]) -> str:
         lines.append(f"- Ab dem ersten Tropfen im Mittel: {flow:.1f} ml/s und {pressure:.1f} bar")
     if shot["notes"]:
         lines.append(f"- Notiz: {shot['notes']}")
+    if shot["uneven"]:
+        lines.append("- Der Bezug spritzte oder lief einseitig.")
     if not shot["complete"]:
         lines.append("- Achtung: Die Aufzeichnung ist unvollständig.")
 
@@ -242,6 +255,7 @@ def describe(shot: dict, earlier: list[dict]) -> str:
         lines += ["", f"Rezept „{recipe['name']}“ (Ziele):"]
         fields = [
             ("Bohne", recipe["bean"], ""),
+            ("Röstung", _roast(recipe), ""),
             ("Mahlgrad", recipe["grind"], ""),
             ("Dosis", recipe["dose"], " g"),
             ("Zielgewicht", recipe["weight"], " g"),
@@ -256,6 +270,7 @@ def describe(shot: dict, earlier: list[dict]) -> str:
     elif shot["weight_target"]:
         lines += ["", f"Zielgewicht an der Maschine: {_num(shot['weight_target'], 'g')}"]
 
+    lines += _tree(shot["advice"])
     lines += _curve(shot)
     if earlier:
         lines += ["", "Frühere Bezüge mit diesem Rezept, der neueste zuerst:"]
@@ -307,14 +322,26 @@ def parse_answer(text: str) -> dict:
     return {"text": tip.strip()[:MAX_TEXT], "why": why.strip()[:MAX_TEXT]}
 
 
-def contradicts(text: str, taste: str | None) -> bool:
-    """Geht der Tipp in die falsche Richtung? Ohne die beiden Felder lässt sich das nicht sagen."""
+def contradicts(text: str, advice: dict | None) -> bool:
+    """Steht die Änderung nicht im Entscheidungsbaum? Ohne klare Angabe gilt sie als falsch."""
+    if advice is None:
+        return False
     try:
         data = _json(_without_thoughts(text))
-        change = (data["hebel"].strip().lower(), data["richtung"].strip().lower())
+        return not fits(advice, data["hebel"], data.get("richtung") or "")
     except (ValueError, KeyError, TypeError, AttributeError):
+        return True
+
+
+def against_tree(old: list[dict], new: list[dict], advice: dict | None) -> bool:
+    """Ändert das Profil die Temperatur anders, als es der Baum vorsieht?"""
+    if advice is None:
         return False
-    return change in WRONG.get(taste, ())
+    for i, stage in enumerate(new):
+        change = stage["temp"] - old[min(i, len(old) - 1)]["temp"]
+        if change and not fits(advice, "temperatur", "mehr" if change > 0 else "weniger"):
+            return True
+    return False
 
 
 def microns(shot: dict) -> int | None:
@@ -348,8 +375,11 @@ def new_grind(text: str, shot: dict) -> tuple[dict | None, str | None]:
 
 def flaw(text: str, shot: dict) -> str | None:
     """Warum ein Tipp nicht gezeigt werden darf."""
-    if contradicts(text, shot["taste"]):
-        return f"Er würde „{shot['taste']}“ verstärken, schlag die andere Richtung vor."
+    if contradicts(text, shot.get("advice")):
+        return (
+            "Er steht nicht im Entscheidungsbaum. Nimm einen Schritt daraus und gib „hebel“ und "
+            "„richtung“ genau so an wie dort."
+        )
     return new_grind(text, shot)[1]
 
 
@@ -396,10 +426,12 @@ class Ai:
             if wrong := flaw(content, shot):
                 _LOG.warning("KI-Tipp von %s wieder verworfen: %s", used, wrong)
                 raise AiError(
-                    "Das Modell hat zweimal etwas Unpassendes vorgeschlagen, zum Beispiel in die "
-                    "falsche Richtung. Wähle in den Einstellungen ein anderes."
+                    "Die KI hat zweimal etwas Unpassendes vorgeschlagen. Halte dich an „Nächste "
+                    "Änderung“ oder wähle in den Einstellungen ein anderes Modell."
                 )
         tip = parse_answer(content) | {"grind": new_grind(content, shot)[0]}
+        advice = shot["advice"]
+        tip["steps"] = [s["id"] for s in advice["steps"]] if advice else None
         return tip | {"model": used, "at": time.time()}
 
     async def profile(self, recipe: dict, shots: list[dict], model: str) -> dict:
@@ -410,7 +442,14 @@ class Ai:
                 f"Dafür braucht es mindestens {PROFILE_SHOTS} Bezüge mit Kaffee und diesem Rezept."
             )
         content, used = await self._ask(PROFILE_SYSTEM, describe_profile(recipe, shots), model)
-        return parse_profile(content) | {"model": used, "at": time.time()}
+        profile = parse_profile(content)
+        if against_tree(recipe["stages"], profile["stages"], shots[0]["advice"]):
+            _LOG.warning("KI-Profil von %s verworfen: falsche Temperatur", used)
+            raise AiError(
+                "Die KI wollte die Temperatur gegen den Entscheidungsbaum ändern. Versuche es "
+                "nochmal oder wähle in den Einstellungen ein anderes Modell."
+            )
+        return profile | {"model": used, "at": time.time()}
 
     async def _ask(self, system: str, question: str, model: str) -> tuple[str, str]:
         """Antwort und das Modell, das sie gegeben hat."""

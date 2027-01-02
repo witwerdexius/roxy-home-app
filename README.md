@@ -48,6 +48,7 @@ Die App braucht kein Home Assistant: Ohne `options.json` im Datenordner gelten d
 | `link.py` | Bluetooth-Verbindung |
 | `protocol.py` | Nachrichten der Maschine lesen |
 | `recorder.py` | Beginn und Ende eines Bezugs erkennen |
+| `tree.py` | Entscheidungsbaum für die nächste Änderung |
 | `ai.py` | KI-Tipps über OpenRouter |
 | `grinder.py` | Mahlgrad und Dosis aus der Mahlkönig E64 WS (nur lesend) |
 | `xenia.py` | Gibt der Mühle einen Mahlgrad vor, indem sie sich als Xenia ausgibt |

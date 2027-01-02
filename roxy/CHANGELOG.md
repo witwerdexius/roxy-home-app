@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.8.0
+
+- „Nächste Änderung“: Ein Entscheidungsbaum sagt beim Bezug sofort, was du als Nächstes änderst und was
+  danach kommt. Er nutzt Geschmack, Bezugszeit und Rezept und braucht weder Schlüssel noch Internet
+- Mehr Auswahl beim Geschmack: sauer und bitter, trocken, wässrig, zu intensiv. Dazu ein Haken, wenn der
+  Bezug spritzte oder einseitig lief
+- Röstung beim Rezept, mit Startwerten für eine neue Bohne. Sie begrenzt auch die vorgeschlagene Temperatur
+- KI-Tipps müssen zum Entscheidungsbaum passen. Ältere Tipps, die nicht dazu passen, blendet die App aus
+
 ## 0.7.1
 
 - Alle Anleitungen sind jetzt Schritt für Schritt beschrieben: an welchem Gerät, über welchen Menüweg und

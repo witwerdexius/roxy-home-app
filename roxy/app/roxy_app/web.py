@@ -12,6 +12,7 @@ from .ai import ANY_FREE, AiError, check_model
 from .grinder import GrinderError
 from .hub import Hub
 from .store import Invalid
+from .tree import STARTS
 
 STATIC = Path(__file__).with_name("static")
 HUB = web.AppKey("hub", Hub)
@@ -202,6 +203,11 @@ async def profile_tip(request: web.Request) -> web.Response:
     return _found(await request.app[HUB].profile_tip(_id(request)))
 
 
+async def get_starts(_request: web.Request) -> web.Response:
+    """Startwerte je Röstung."""
+    return web.json_response(STARTS)
+
+
 async def delete_recipe(request: web.Request) -> web.Response:
     hub = request.app[HUB]
     deleted = hub.store.delete_recipe(_id(request))
@@ -266,6 +272,7 @@ def create_app(hub: Hub, *, ingress_only: bool = False) -> web.Application:
             web.post("/api/grinder/check", check_grinder),
             web.get("/api/ai", get_ai),
             web.put("/api/ai", put_ai),
+            web.get("/api/starts", get_starts),
             web.get("/api/recipes", list_recipes),
             web.post("/api/recipes", create_recipe),
             web.patch(r"/api/recipes/{id:\d{1,15}}", patch_recipe),
