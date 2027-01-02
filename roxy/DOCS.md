@@ -39,12 +39,31 @@ Stell die Werte in der Roxy-App ein und tippe danach auf „Ins Rezept übernehm
 können dann altes und neues Profil vergleichen.
 
 Die App schickt Messwerte, Rezept, Bewertung, Geschmack und Notizen dieses Bezugs sowie Eckdaten der
-letzten fünf Bezüge mit demselben Rezept. Anbieter kostenloser Modelle können Eingaben speichern oder
+letzten fünf Bezüge mit demselben Rezept, auch Mahlgrad und Dosis. Anbieter kostenloser Modelle können Eingaben speichern oder
 zum Training nutzen. Die KI kann an der Maschine nichts auslösen.
 
 Zur Wahl stehen nur kostenlose Modelle, ein Tipp kostet also kein Guthaben. Mit eingeschaltetem
 direktem Zugriff kann jedes Gerät im Heimnetz Tipps holen und so das Tageskontingent verbrauchen. Der
 Schlüssel selbst ist in der App nicht zu sehen.
+
+## Mühle
+
+Mit einer Mahlkönig E64 WS im selben Heimnetz trägt die App Mahlgrad und Dosis selbst ein.
+
+1. Öffne im Browser `https://<Adresse der Mühle>`. Die Adresse zeigt dein Router. Vor dem Zertifikat
+   warnt der Browser, weil die Mühle es selbst ausstellt. Prüfe dort, ob du dich mit dem
+   Besitzer-Passwort anmelden kannst.
+2. Trage Adresse und Passwort in der Konfiguration des Add-ons ein, speichere und starte es neu.
+3. Tippe in der App unter Einstellungen → Mühle auf „Mühle jetzt lesen“.
+
+Zu einem Bezug gehört die letzte Mahlung ab 5 g in der halben Stunde davor. Von Hand Eingetragenes
+bleibt stehen. War die Mühle nicht erreichbar, hole die Werte beim Bezug mit „Aus der Mühle holen“.
+
+Die App liest nur. Das Passwort erlaubt in der Weboberfläche der Mühle aber auch Änderungen und steht
+wie der API-Schlüssel in den Backups von Home Assistant. Ohne Besitzer-Passwort kann jedes Gerät im
+Heimnetz die Daten der Mühle laden, darunter dein WLAN-Passwort. Setze deshalb eines.
+
+Die Anbindung ist inoffiziell, ein Update der Mühle kann sie unterbrechen.
 
 ## Einstellungen
 

@@ -12,6 +12,14 @@ configuration:
     description: >-
       For AI tips. Create one at openrouter.ai/keys, no credit needed. Leave empty if you do not
       want tips.
+  muehle_adresse:
+    name: Grinder address
+    description: >-
+      For a Mahlkönig E64 WS, for example 192.168.178.50. The app then reads grind setting and dose
+      after each shot. Leave empty without a grinder.
+  muehle_passwort:
+    name: Grinder owner password
+    description: The password of the grinder's web interface. Leave empty if none is set.
   adresse:
     name: Bluetooth address
     description: Only needed if several Roxys are in range. Leave empty otherwise.

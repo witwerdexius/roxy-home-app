@@ -31,7 +31,8 @@ cd legacy && npm ci && npm run build
 ```
 
 Die App braucht kein Home Assistant: Ohne `options.json` im Datenordner gelten die Umgebungsvariablen
-`ROXY_DATA`, `ROXY_PORT`, `ROXY_ADDRESS`, `ROXY_DEMO` und `ROXY_OPENROUTER_KEY`.
+`ROXY_DATA`, `ROXY_PORT`, `ROXY_ADDRESS`, `ROXY_DEMO`, `ROXY_OPENROUTER_KEY`, `ROXY_GRINDER` und
+`ROXY_GRINDER_PASSWORD`.
 
 | Datei in `roxy/app/roxy_app` | Aufgabe |
 |---|---|
@@ -39,6 +40,7 @@ Die App braucht kein Home Assistant: Ohne `options.json` im Datenordner gelten d
 | `protocol.py` | Nachrichten der Maschine lesen |
 | `recorder.py` | Beginn und Ende eines Bezugs erkennen |
 | `ai.py` | KI-Tipps über OpenRouter |
+| `grinder.py` | Mahlgrad und Dosis aus der Mahlkönig E64 WS (nur lesend) |
 | `store.py` | SQLite-Datenbank |
 | `hub.py`, `web.py` | Verteilung an die Oberfläche, HTTP und WebSocket |
 | `static/` | Oberfläche |

@@ -145,6 +145,9 @@ function receive(message) {
     state.shot.samples.push(message.sample);
     state.shot.running = message.live.brewing;
     view?.onShot?.();
+  } else if (type === "grind") { // die Mühle antwortet erst nach dem Bezug
+    if (state.shot?.id === message.shot.id) state.shot = message.shot;
+    view?.onGrind?.(message.shot);
   } else if (message.shot) { // end, final
     state.shot = message.shot;
     view?.onShot?.();
@@ -390,6 +393,20 @@ async function shotView(current, id) {
   ], shot);
   let typed = false;
   own.el.addEventListener("input", () => { typed = true; });
+  const grinder = h("div");
+  let hasGrinder;
+  const showGrinder = () => {
+    hasGrinder = state.grinder;
+    const g = shot.grinder;
+    grinder.replaceChildren(...(g ? [h("p", { className: "muted" }, `Aus der Mühle: ${num(g.um, 0)} µm, ${num(g.g)} g, gemahlen ${when(g.at)}`)]
+      : state.grinder && shot.kind === "espresso" ? [h("div", { className: "row" }, action("Aus der Mühle holen", async () => {
+        shot = { ...shot, ...await api(`shots/${id}/grind`, "POST", {}) };
+        own.fill({ dose: shot.dose, grind: shot.grind });
+        showFacts();
+        showGrinder();
+      }))] : []));
+  };
+  showGrinder();
   const recipe = h("select", { onchange: () => attempt(async () => {
     await save({ recipe_id: recipe.value ? Number(recipe.value) : null });
     own.fill({ dose: shot.dose, grind: shot.grind });
@@ -411,7 +428,7 @@ async function shotView(current, id) {
     shot.complete ? "" : h("div", { className: "note warn" }, "Die Aufzeichnung ist unvollständig, weil die Verbindung zeitweise fehlte."),
     facts,
     h("div", { className: "fields" }, h("label", { className: "wide" }, "Rezept", recipe)),
-    h("div", { style: "height:12px" }), own.el,
+    h("div", { style: "height:12px" }), own.el, grinder,
     h("div", { className: "row" }, action("Speichern", async (button) => {
       await save(own.read());
       typed = false;
@@ -436,8 +453,15 @@ async function shotView(current, id) {
   main.replaceChildren(
     h("div", { className: "first" }, p.parts, h("div", { className: "foot" }, rating, details), problem), more);
   return {
-    onState: tip.onState,
+    onState: () => { tip.onState(); if (state.grinder !== hasGrinder) showGrinder(); },
     unsaved: () => typed,
+    onGrind: (fresh) => {
+      if (fresh.id !== shot.id) return;
+      shot = { ...shot, grinder: fresh.grinder, dose: fresh.dose, grind: fresh.grind };
+      if (!typed) own.fill({ dose: shot.dose, grind: shot.grind });
+      showFacts();
+      showGrinder();
+    },
     // Direkt nach dem Bezug kommen noch Nachlauf und Endgewicht.
     onShot: () => {
       if (state.shot?.id !== shot.id) return;
@@ -458,7 +482,9 @@ function tipBox(current, fetchTip) {
     const { tip, kind } = current();
     const content = [];
     if (tip) {
-      content.push(h("div", { className: "note" }, h("p", {}, h("b", {}, tip.text)),
+      content.push(h("div", { className: "note" },
+        tip.grind && h("p", { className: "grind" }, h("small", {}, "An der Mühle einstellen"), `${tip.grind.from} → ${tip.grind.to} µm`),
+        h("p", {}, h("b", {}, tip.text)),
         tip.why && h("p", {}, tip.why), h("p", { className: "muted" }, `${tip.model}, ${when(tip.at)}`)));
     }
     if (state.ai === undefined) {
@@ -721,6 +747,28 @@ function aiSettings() {
   return box;
 }
 
+function grinderSettings() {
+  const box = h("div");
+  const show = ({ ready, last, error, untrusted }) => {
+    if (!ready) {
+      box.replaceChildren(h("p", { className: "muted" }, "Mit einer Mahlkönig E64 WS holt die App Mahlgrad und Dosis nach jedem Bezug selbst. Trage dafür in Home Assistant beim Add-on unter „Konfiguration“ die Adresse und das Besitzer-Passwort der Mühle ein."));
+      return;
+    }
+    const check = (trust) => async (button) => {
+      button.textContent = "Liest die Mühle …";
+      try { show(await api("grinder/check", "POST", { trust })); } catch (err) { show({ ...await api("grinder"), error: err.message }); }
+    };
+    box.replaceChildren(
+      error ? h("p", { className: "error", role: "alert" }, error) : "",
+      last ? h("p", {}, `Letzte Mahlung: ${num(last.um, 0)} µm, ${num(last.g)} g, ${when(last.at)}`) : "",
+      h("div", { className: "row" }, untrusted
+        ? action("Neuem Zertifikat vertrauen", check(true)) : action("Mühle jetzt lesen", check(false))),
+      h("p", { className: "muted" }, "Die App liest nur und verstellt an der Mühle nichts."));
+  };
+  api("grinder").then(show, (err) => box.replaceChildren(h("p", { className: "error" }, err.message)));
+  return box;
+}
+
 function settingsView() {
   const error = h("p", { className: "error", role: "alert" });
   const release = h("input", { type: "checkbox", onchange: async () => {
@@ -742,6 +790,7 @@ function settingsView() {
     h("p", { className: "muted" }, "Die Maschine lässt nur eine Verbindung zu. Solange sie freigegeben ist, zeichnet diese App keine Bezüge auf."),
     error,
     h("h2", {}, "KI-Tipps"), aiSettings(),
+    h("h2", {}, "Mühle"), grinderSettings(),
     h("h2", {}, "Diagnose"),
     h("p", { className: "muted" }, "Das Protokoll zeigt Verbindungen und Fehler, die Rohdaten sind die letzten Nachrichten der Maschine im Original."),
     h("div", { className: "row" },

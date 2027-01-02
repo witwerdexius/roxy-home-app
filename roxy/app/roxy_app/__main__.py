@@ -16,6 +16,7 @@ from pathlib import Path
 from aiohttp import web
 
 from .ai import Ai
+from .grinder import Grinder
 from .hub import Hub
 from .store import Store
 from .web import create_app
@@ -32,6 +33,8 @@ def settings(env=os.environ) -> dict:
         "demo": env.get("ROXY_DEMO") == "1",
         "ingress_only": False,
         "ai_key": env.get("ROXY_OPENROUTER_KEY", "").strip(),
+        "grinder": env.get("ROXY_GRINDER", "").strip(),
+        "grinder_password": env.get("ROXY_GRINDER_PASSWORD", ""),
     }
     options_file = data / "options.json"  # legt der Supervisor für jedes Add-on an
     if options_file.exists():
@@ -39,6 +42,8 @@ def settings(env=os.environ) -> dict:
         values["address"] = options.get("adresse") or ""
         values["demo"] = bool(options.get("demo"))
         values["ai_key"] = (options.get("openrouter_schluessel") or "").strip()
+        values["grinder"] = (options.get("muehle_adresse") or "").strip()
+        values["grinder_password"] = options.get("muehle_passwort") or ""
         values["ingress_only"] = not options.get("direktzugriff")
     return values
 
@@ -51,7 +56,14 @@ async def main() -> None:
     demo = conf["demo"]
     # Demo-Bezüge bleiben getrennt von den echten.
     store = Store(conf["data"] / ("demo.db" if demo else "roxy.db"))
-    hub = Hub(store, demo=demo, ai=Ai(conf["ai_key"]))
+    pin = f"grinder_certificate {conf['grinder']}"  # eine neue Adresse fängt von vorn an
+    grinder = Grinder(
+        "" if demo else conf["grinder"],  # zu Demo-Bezügen gehört keine echte Mahlung
+        conf["grinder_password"],
+        load_pin=lambda: store.get(pin),
+        save_pin=lambda value: store.set(pin, value),
+    )
+    hub = Hub(store, demo=demo, ai=Ai(conf["ai_key"]), grinder=grinder)
     logging.getLogger().addHandler(hub.log)
     released = store.get("released", False)
     if demo:

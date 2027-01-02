@@ -8,6 +8,7 @@ import time
 from collections import deque
 
 from .ai import DEFAULT_MODEL, Ai
+from .grinder import Grinder, GrinderError, match
 from .protocol import Shot, parse
 from .recorder import Recorder, Recording
 from .store import Invalid, Store
@@ -16,6 +17,7 @@ _LOG = logging.getLogger(__name__)
 
 RAW_LINES = 300
 LOG_LINES = 200
+GRINDER_DELAYS_S = (0, 20, 120)  # Versuche, die Mühle nach einem Bezug zu lesen
 
 
 class LogBuffer(logging.Handler):
@@ -38,11 +40,14 @@ class Hub:
         demo: bool = False,
         recorder: Recorder | None = None,
         ai: Ai | None = None,
+        grinder: Grinder | None = None,
     ):
         self.store = store
         self.demo = demo
         self.recorder = recorder or Recorder()
         self.ai = ai or Ai("")
+        self.grinder = grinder or Grinder()
+        self._tasks: set[asyncio.Task] = set()
         self.link = None  # setzt __main__
         self.status = "searching"
         self.detail: str | None = None
@@ -92,9 +97,11 @@ class Hub:
             self._handle(self.recorder.tick())
 
     def close(self) -> None:
-        self._handle(self.recorder.close())
+        for task in self._tasks:
+            task.cancel()
+        self._handle(self.recorder.close(), closing=True)
 
-    def _handle(self, events: list[tuple[str, Recording]]) -> None:
+    def _handle(self, events: list[tuple[str, Recording]], *, closing: bool = False) -> None:
         for kind, rec in events:
             if kind in ("end", "final"):
                 self._save(rec)
@@ -105,6 +112,8 @@ class Hub:
             else:
                 shot = self.store.shot(rec.id) if rec.id else None
                 self.broadcast({"type": kind, "shot": shot})
+                if kind == "final" and shot and shot["kind"] == "espresso" and not closing:
+                    self._read_grinder(shot)
 
     def _save(self, rec: Recording) -> None:
         if rec.id is not None and self.store.shot(rec.id) is None:
@@ -118,7 +127,48 @@ class Hub:
         except Exception:  # ein voller Speicher darf die Live-Ansicht nicht anhalten
             _LOG.exception("Bezug konnte nicht gespeichert werden")
 
+    def _read_grinder(self, shot: dict) -> None:
+        if not self.grinder.ready or shot["grinder"]:
+            return
+        task = asyncio.create_task(self._grind_after(shot["id"]))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _grind_after(self, shot_id: int) -> None:
+        """Nach einem Bezug: Mahlgrad und Dosis nachtragen, ohne dass jemand etwas tut."""
+        for delay in GRINDER_DELAYS_S:
+            await asyncio.sleep(delay)
+            try:
+                shot = await self.grind(shot_id, force=False)
+            except GrinderError as err:
+                _LOG.warning("Mühle: %s", err)
+                if not err.retry:
+                    return
+            except Exception:
+                _LOG.exception("Mahlung konnte nicht gespeichert werden")
+                return
+            else:
+                if shot:
+                    self.broadcast({"type": "grind", "shot": shot})
+                return
+
     # Für die Oberfläche
+
+    async def grind(self, shot_id: int, *, force: bool = True) -> dict | None:
+        """Die Mahlung zu einem Bezug aus der Mühle holen und speichern."""
+        shot = self.store.shot(shot_id)
+        if shot is None:
+            return None
+        grinds = await self.grinder.grinds()
+        found = match(grinds, shot["started_at"], self.store.used_grinds(shot_id))
+        if found is None:
+            error = GrinderError(
+                "In der halben Stunde vor diesem Bezug steht in der Mühle keine passende Mahlung."
+            )
+            error.retry = False
+            raise error
+        _LOG.info("Mahlung zum Bezug: %.1f µm, %.1f g", found["um"], found["g"])
+        return self.store.save_grind(shot_id, found, force=force)
 
     def active_recipe(self) -> dict | None:
         return self.store.recipe(self.store.get("active_recipe"))
@@ -164,6 +214,7 @@ class Hub:
             "live": self.live,
             "recipe": self.active_recipe(),
             "ai": self.ai.ready,
+            "grinder": self.grinder.ready,
         }
 
     def snapshot(self) -> dict:

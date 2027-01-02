@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.6.0
+
+- Mühle Mahlkönig E64 WS: Die App liest nach jedem Bezug Mahlgrad (µm) und Dosis aus der Mühle und
+  trägt beides beim Bezug ein. Adresse und Besitzer-Passwort stehen in der Konfiguration des Add-ons
+- KI-Tipps nennen dann den neuen Mahlgrad als Zahl, zum Beispiel „63 → 60 µm“. Einstellen musst du
+  ihn selbst, an die Mühle schreibt die App nichts
+
 ## 0.5.3
 
 - KI-Tipps passen zur Geschmacksangabe: Die Anweisung nennt jetzt, was die Extraktion erhöht und was

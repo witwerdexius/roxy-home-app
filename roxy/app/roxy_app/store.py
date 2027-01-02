@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS shots (
     notes TEXT NOT NULL DEFAULT '',
     taste TEXT,
     tip TEXT,
+    grinder TEXT,
     samples TEXT NOT NULL,
     raw TEXT NOT NULL
 );
@@ -51,7 +52,7 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
 LIST_COLUMNS = (
     "id, started_at, kind, complete, duration, weight, weight_target, max_pressure, avg_temp, "
-    "first_drip, recipe_id, recipe, dose, grind, rating, notes, taste, tip"
+    "first_drip, recipe_id, recipe, dose, grind, rating, notes, taste, tip, grinder"
 )
 TASTES = ("sauer", "ausgewogen", "bitter")
 
@@ -140,9 +141,9 @@ class Store:
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA foreign_keys=ON")
         self._db.executescript(SCHEMA)
-        # Spalten, die ältere Datenbanken noch nicht haben (0.4.0 und 0.5.0)
+        # Spalten, die ältere Datenbanken noch nicht haben (0.4.0, 0.5.0 und 0.6.0)
         for table, columns in (
-            ("shots", ("taste", "tip")),
+            ("shots", ("taste", "tip", "grinder")),
             ("recipes", ("stages", "profile_tip")),
         ):
             known = {row["name"] for row in self._db.execute(f"PRAGMA table_info({table})")}
@@ -251,13 +252,41 @@ class Store:
                 raise Invalid("kind: espresso oder spuelen erwartet")
             values["kind"] = data["kind"]
         if "recipe_id" in data:
-            values = {**self._assignment(data["recipe_id"]), **values}
+            assigned = self._assignment(data["recipe_id"])
+            shot = self.shot(shot_id)
+            if shot and shot["grinder"]:  # Gemessenes geht vor den Zielen des Rezepts
+                assigned.pop("dose", None)
+                assigned.pop("grind", None)
+            values = {**assigned, **values}
         self._update("shots", shot_id, values)
         return self.shot(shot_id)
 
     def save_tip(self, shot_id: int, tip: dict) -> dict | None:
         self._update("shots", shot_id, {"tip": json.dumps(tip)})
         return self.shot(shot_id)
+
+    def save_grind(self, shot_id: int, grind: dict, *, force: bool = False) -> dict | None:
+        """Mahlung der Mühle zum Bezug. Von Hand Eingetragenes bleibt, außer mit `force`."""
+        shot = self.shot(shot_id)
+        if shot is None:
+            return None
+        values = {"grinder": json.dumps(grind)}
+        recipe = shot["recipe"] or {}
+        if force or shot["dose"] in (None, recipe.get("dose")):
+            values["dose"] = round(grind["g"], 1)
+        if force or shot["grind"] in ("", recipe.get("grind")):
+            values["grind"] = f"{round(grind['um'])} µm"
+        self._update("shots", shot_id, values)
+        return self.shot(shot_id)
+
+    def used_grinds(self, shot_id: int) -> set[int]:
+        """Mahlungen, die schon zu einem anderen Bezug gehören."""
+        rows = self._db.execute(
+            "SELECT grinder FROM shots WHERE grinder IS NOT NULL AND id != ? "
+            "ORDER BY started_at DESC LIMIT 200",
+            (shot_id,),
+        )
+        return {json.loads(row[0])["id"] for row in rows}
 
     def earlier(self, shot: dict, limit: int = 5) -> list[dict]:
         """Frühere Bezüge mit demselben Rezept, der neueste zuerst."""
@@ -305,6 +334,7 @@ class Store:
         shot["complete"] = bool(shot["complete"])
         shot["recipe"] = json.loads(shot["recipe"]) if shot["recipe"] else None
         shot["tip"] = json.loads(shot["tip"]) if shot["tip"] else None
+        shot["grinder"] = json.loads(shot["grinder"]) if shot["grinder"] else None
         if "samples" in shot:
             shot["samples"] = json.loads(shot["samples"])
         return shot
