@@ -12,6 +12,19 @@ configuration:
     description: >-
       Für KI-Tipps. Anlegen unter openrouter.ai/keys, auch ohne Guthaben. Leer lassen, wenn du
       keine Tipps willst.
+  muehle_adresse:
+    name: Adresse der Mühle
+    description: >-
+      Für eine Mahlkönig E64 WS, zum Beispiel 192.168.178.50. Die App liest dann Mahlgrad und Dosis
+      nach jedem Bezug. Ohne Mühle leer lassen.
+  muehle_passwort:
+    name: Besitzer-Passwort der Mühle
+    description: Das Passwort der Weboberfläche der Mühle. Leer lassen, wenn keines gesetzt ist.
+  muehle_senden:
+    name: Mahlgrad an die Mühle senden
+    description: >-
+      Versuch: Die App gibt sich bei der Mühle als Xenia aus, damit sie den Mahlgrad aus einem KI-Tipp
+      übernimmt. Dafür unter „Netzwerk“ Port 80 eintragen. Einrichtung in der Dokumentation.
   adresse:
     name: Bluetooth-Adresse
     description: Nur nötig, wenn mehrere Roxys in Reichweite sind. Sonst leer lassen.

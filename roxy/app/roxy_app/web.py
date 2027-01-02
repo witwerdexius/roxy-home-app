@@ -9,6 +9,7 @@ from pathlib import Path
 from aiohttp import WSMsgType, web
 
 from .ai import ANY_FREE, AiError, check_model
+from .grinder import GrinderError
 from .hub import Hub
 from .store import Invalid
 
@@ -40,7 +41,7 @@ def _access(ingress_only: bool):
             response = await handler(request)
         except Invalid as err:
             return web.json_response({"error": str(err)}, status=400)
-        except AiError as err:
+        except (AiError, GrinderError) as err:
             return web.json_response({"error": str(err)}, status=502)
         if not response.prepared:
             response.headers["Content-Security-Policy"] = CSP
@@ -124,6 +125,39 @@ async def delete_shot(request: web.Request) -> web.Response:
 
 async def shot_tip(request: web.Request) -> web.Response:
     return _found(await request.app[HUB].tip(_id(request)))
+
+
+async def shot_grind(request: web.Request) -> web.Response:
+    return _found(await request.app[HUB].grind(_id(request)))
+
+
+async def send_grind(request: web.Request) -> web.Response:
+    return _found(await request.app[HUB].send_grind(_id(request)))
+
+
+async def cancel_send(request: web.Request) -> web.Response:
+    hub = request.app[HUB]
+    if hub.xenia:
+        hub.xenia.cancel()
+    return web.json_response(hub.state())
+
+
+def _grinder(hub: Hub) -> web.Response:
+    polling = hub.xenia.connected if hub.xenia else None
+    return web.json_response(hub.grinder.state() | {"polling": polling})
+
+
+async def get_grinder(request: web.Request) -> web.Response:
+    return _grinder(request.app[HUB])
+
+
+async def check_grinder(request: web.Request) -> web.Response:
+    """Mühle jetzt lesen. Mit `trust` gilt ab jetzt ihr neues Zertifikat."""
+    hub = request.app[HUB]
+    if (await _body(request)).get("trust") is True:
+        hub.grinder.forget_certificate()
+    await hub.grinder.grinds()
+    return _grinder(hub)
 
 
 async def get_ai(request: web.Request) -> web.Response:
@@ -225,6 +259,11 @@ def create_app(hub: Hub, *, ingress_only: bool = False) -> web.Application:
             web.delete(r"/api/shots/{id:\d{1,15}}", delete_shot),
             web.get(r"/api/shots/{id:\d{1,15}}/raw", shot_raw),
             web.post(r"/api/shots/{id:\d{1,15}}/tip", shot_tip),
+            web.post(r"/api/shots/{id:\d{1,15}}/grind", shot_grind),
+            web.post(r"/api/shots/{id:\d{1,15}}/send", send_grind),
+            web.post("/api/grinder/cancel", cancel_send),
+            web.get("/api/grinder", get_grinder),
+            web.post("/api/grinder/check", check_grinder),
             web.get("/api/ai", get_ai),
             web.put("/api/ai", put_ai),
             web.get("/api/recipes", list_recipes),

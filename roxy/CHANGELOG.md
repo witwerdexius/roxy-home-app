@@ -1,5 +1,25 @@
 # Änderungen
 
+## 0.7.0
+
+- Versuch: „An Mühle senden“. Die E64 WS soll den Mahlgrad aus einem KI-Tipp übernehmen, nachdem du
+  ihren Drehknopf gedrückt hast. Danach liest die App ab, worauf die Mühle wirklich steht. Ab Werk
+  aus, Einrichtung in der Dokumentation
+
+## 0.6.0
+
+- Mühle Mahlkönig E64 WS: Die App liest nach jedem Bezug Mahlgrad (µm) und Dosis aus der Mühle und
+  trägt beides beim Bezug ein. Adresse und Besitzer-Passwort stehen in der Konfiguration des Add-ons
+- KI-Tipps nennen dann den neuen Mahlgrad als Zahl, zum Beispiel „63 → 60 µm“. Einstellen musst du
+  ihn selbst, an die Mühle schreibt die App nichts
+
+## 0.5.3
+
+- KI-Tipps passen zur Geschmacksangabe: Die Anweisung nennt jetzt, was die Extraktion erhöht und was
+  sie senkt. Würde ein Tipp „sauer“ oder „bitter“ verstärken, fragt die App einmal nach und zeigt ihn
+  nicht an
+- Hinweis zu Unabhängigkeit und Haftung in der Anleitung
+
 ## 0.5.2
 
 - Ein neuer Bezug öffnet sich auch dann von selbst, wenn noch der vorige angezeigt wird. Nur bei

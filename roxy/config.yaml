@@ -1,5 +1,5 @@
 name: Roxy Home App
-version: "0.5.2"
+version: "0.7.0"
 slug: roxy
 description: Kurven live beim Bezug, Aufzeichnung, Rezepte und KI-Tipps für die Espressomaschine Roxy (nur lesend)
 url: https://github.com/witwerdexius/roxy-home-app
@@ -18,8 +18,10 @@ panel_icon: mdi:coffee
 panel_admin: false
 ports:
   8099/tcp: 8099
+  8080/tcp: null
 ports_description:
   8099/tcp: Direkter Zugriff im Heimnetz (nur mit eingeschaltetem „direktzugriff“)
+  8080/tcp: „An Mühle senden“, hier 80 eintragen
 options:
   direktzugriff: false
   demo: false
@@ -27,4 +29,7 @@ schema:
   direktzugriff: bool
   demo: bool
   openrouter_schluessel: password?
+  muehle_adresse: str?
+  muehle_passwort: password?
+  muehle_senden: bool?
   adresse: match(^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$)?
