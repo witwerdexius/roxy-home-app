@@ -8,12 +8,21 @@ Bezug. `tests/test_readonly.py` prüft das.
 
 ## Installieren
 
-1. In Home Assistant unter Einstellungen → Add-ons (neuer: Apps) den Store öffnen.
-2. Oben rechts im Menü „Repositories“ wählen und `https://github.com/witwerdexius/roxy-home-app`
-   hinzufügen.
-3. „Roxy Home App“ installieren und starten, dann „In der Seitenleiste anzeigen“ einschalten.
+Du brauchst einen Raspberry Pi mit Home Assistant OS und Bluetooth in Reichweite der Roxy. Alle Schritte
+machst du **in Home Assistant**, angemeldet als Administrator. Die Menünamen stammen aus Version 2026.11, in
+älteren heißen „Apps“ noch „Add-ons“.
 
-Der Raspberry Pi baut die App beim Installieren selbst. Bedienung: [roxy/DOCS.md](roxy/DOCS.md).
+1. Öffne **Einstellungen → Apps** und tippe auf **App installieren**. Der App-Store öffnet sich.
+2. Tippe oben rechts auf **⋮** und dann auf **Repositorys**.
+3. Füge `https://github.com/witwerdexius/roxy-home-app` ein und tippe auf **Hinzufügen**. Schließe das Fenster.
+4. Such im App-Store nach **Roxy Home App** und öffne sie. Fehlt sie, tippe auf **⋮** → **Nach Updates
+   suchen** und lade die Seite neu.
+5. Tippe auf **Installieren**. Der Raspberry Pi baut die App dabei selbst, das kann einige Minuten dauern.
+6. Tippe im Reiter **Info** auf **Starten** und schalte **In Seitenleiste anzeigen** ein.
+7. Tippe in der Seitenleiste auf **Roxy**.
+
+Weiter geht es mit dem [ersten Start](roxy/DOCS.md#erster-start). Dieselbe Anleitung steht in Home Assistant
+im Reiter **Dokumentation** der App, auch für KI-Tipps, Mühle und das Symbol auf dem Home-Bildschirm.
 
 ## Entwickeln
 

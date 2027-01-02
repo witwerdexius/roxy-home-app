@@ -771,7 +771,8 @@ function aiSettings() {
       ready ? "" : h("div", { className: "note warn" },
         h("p", {}, "Es fehlt noch der API-Schlüssel von OpenRouter:"),
         h("p", {}, "1. Lege ihn auf ", h("a", { href: "https://openrouter.ai/keys", target: "_blank", rel: "noopener" }, "openrouter.ai/keys"), " an. Guthaben brauchst du nicht."),
-        h("p", {}, "2. Trage ihn in Home Assistant beim Add-on „Roxy Home App“ unter „Konfiguration“ ein, speichere und starte das Add-on neu.")),
+        h("p", {}, "2. Öffne in Home Assistant Einstellungen → Apps → Roxy Home App → Konfiguration. Fehlt das Feld für den Schlüssel, blende dort die nicht verwendeten optionalen Optionen ein."),
+        h("p", {}, "3. Füge den Schlüssel ein, speichere und starte die App im Reiter „Info“ neu.")),
       h("label", {}, "Modell", select), error,
       h("p", { className: "muted" }, "Zur Wahl stehen nur kostenlose Modelle. Fällt eines aus, springt ein anderes kostenloses ein. Für einen Tipp gehen Messwerte, Rezept, Bewertung und Notizen dieses Bezugs und Eckdaten früherer an OpenRouter und den Anbieter des Modells. Er kann sie speichern oder zum Training nutzen."));
   }, (err) => box.replaceChildren(h("p", { className: "error" }, err.message)));
@@ -782,7 +783,7 @@ function grinderSettings() {
   const box = h("div");
   const show = ({ ready, last, error, untrusted, polling }) => {
     if (!ready) {
-      box.replaceChildren(h("p", { className: "muted" }, "Mit einer Mahlkönig E64 WS holt die App Mahlgrad und Dosis nach jedem Bezug selbst. Trage dafür in Home Assistant beim Add-on unter „Konfiguration“ die Adresse und das Besitzer-Passwort der Mühle ein."));
+      box.replaceChildren(h("p", { className: "muted" }, "Mit einer Mahlkönig E64 WS holt die App Mahlgrad und Dosis nach jedem Bezug selbst. Öffne dafür in Home Assistant Einstellungen → Apps → Roxy Home App → Konfiguration und trage Adresse und Besitzer-Passwort der Mühle ein. Fehlen die Felder, blende dort die nicht verwendeten optionalen Optionen ein. Speichere und starte die App im Reiter „Info“ neu."));
       return;
     }
     const check = (trust) => async (button) => {
@@ -796,7 +797,7 @@ function grinderSettings() {
         ? action("Neuem Zertifikat vertrauen", check(true)) : action("Mühle jetzt lesen", check(false))),
       h("p", { className: "muted" }, polling === null ? "Die App liest nur und verstellt an der Mühle nichts."
         : polling ? "„An Mühle senden“ ist bereit: Die Mühle fragt die App ab."
-          : "„An Mühle senden“ ist an, aber die Mühle fragt die App noch nicht ab. Die Einrichtung steht in der Dokumentation des Add-ons."));
+          : "„An Mühle senden“ ist an, aber die Mühle fragt die App noch nicht ab. Prüfe an der Mühle unter Connectivity → Machine To Machine, ob „Enable Xenia“ an ist und unter Configuration → Edit Host die IP-Adresse des Raspberry Pi steht. Alle Schritte stehen in Home Assistant unter Einstellungen → Apps → Roxy Home App → Dokumentation."));
   };
   api("grinder").then(show, (err) => box.replaceChildren(h("p", { className: "error" }, err.message)));
   return box;
